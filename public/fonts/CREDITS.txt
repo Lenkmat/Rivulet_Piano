@@ -1,0 +1,9 @@
+Noto Sans SC
+Google Fonts
+SIL Open Font License 1.1
+https://fonts.google.com/noto/specimen/Noto+Sans+SC
+
+Oxanium
+Google Fonts
+SIL Open Font License 1.1
+https://fonts.google.com/specimen/Oxanium

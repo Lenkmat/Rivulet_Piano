@@ -37,4 +37,6 @@ npm run build
 
 电脑发声用的是 Alexander Holm 录制的 Salamander Grand Piano，一台 Yamaha C5 三角钢琴，授权为 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。原录音在 [archive.org](https://archive.org/details/SalamanderGrandPianoV3)。页面中保留了署名。
 
+页面字体是 Noto Sans SC 与 Oxanium，均按 SIL Open Font License 1.1 使用，字体文件随页面一起分发。
+
 开源让世界更美好。
