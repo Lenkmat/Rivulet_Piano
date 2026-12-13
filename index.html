@@ -71,133 +71,230 @@
 
   <button id="btn-open" type="button" aria-label="显示界面">显示界面</button>
 
-  <aside id="panel" aria-label="设置">
-    <header class="panel-head">
-      <div>
-        <h2>设置</h2>
-        <p>音色、演奏与画面</p>
+  <section id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-page-title" inert>
+    <header class="settings-head">
+      <button id="btn-settings-back" class="icon-btn" type="button" aria-label="返回钢琴">
+        <svg class="stroke-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="settings-heading">
+        <p>Rivulet Piano · Settings</p>
+        <h2 id="settings-page-title">音色</h2>
       </div>
-      <button id="btn-panel-close" class="icon-btn" type="button" aria-label="关闭设置">
+      <button id="btn-settings-close" class="icon-btn" type="button" aria-label="关闭设置">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
       </button>
     </header>
 
-    <section class="sec">
-      <h3>音色</h3>
-      <label class="lbl" for="voice">钢琴音源</label>
-      <select id="voice">
-        <option value="salamander">Salamander Grand · Yamaha C5</option>
-        <option value="kawai">Kawai Grand · VCSL</option>
-        <option value="meta">Meta Upright · 立式</option>
-        <option value="ydp">YDP Grand · Disklavier</option>
-      </select>
-      <p id="voice-meta" class="hint">Alexander Holm · CC BY 3.0</p>
-    </section>
+    <div class="settings-body">
+      <nav class="settings-nav" role="tablist" aria-label="设置页面">
+        <button id="settings-tab-voice" class="settings-tab active" type="button" data-page="voice" role="tab" aria-selected="true" aria-controls="settings-page-voice">
+          <strong>音色</strong><span>VOICE</span>
+        </button>
+        <button id="settings-tab-play" class="settings-tab" type="button" data-page="play" role="tab" aria-selected="false" aria-controls="settings-page-play">
+          <strong>演奏</strong><span>PLAY</span>
+        </button>
+        <button id="settings-tab-stage" class="settings-tab" type="button" data-page="stage" role="tab" aria-selected="false" aria-controls="settings-page-stage">
+          <strong>画面</strong><span>STAGE</span>
+        </button>
+        <button id="settings-tab-video" class="settings-tab" type="button" data-page="video" role="tab" aria-selected="false" aria-controls="settings-page-video">
+          <strong>视频</strong><span>VIDEO</span>
+        </button>
+        <button id="settings-tab-about" class="settings-tab" type="button" data-page="about" role="tab" aria-selected="false" aria-controls="settings-page-about">
+          <strong>关于</strong><span>ABOUT</span>
+        </button>
+      </nav>
 
-    <section class="sec">
-      <h3>电钢琴</h3>
-      <p class="hint">用 USB 连接电钢琴，浏览器弹出权限时选择允许。请使用 Chrome 或 Edge。</p>
-      <label class="lbl" for="midi-select">输入设备</label>
-      <div class="row">
-        <select id="midi-select"><option value="*">全部设备</option></select>
-        <button id="btn-midi-refresh" type="button">刷新</button>
-      </div>
-      <p id="midi-status" class="status">正在查找设备…</p>
-      <label class="chk"><input id="chk-live" type="checkbox" /> 电脑发声（电钢琴自己有声音时建议关闭）</label>
-    </section>
+      <main class="settings-pages">
+        <section id="settings-page-voice" class="settings-page active" data-page="voice" data-title="音色" role="tabpanel" aria-labelledby="settings-tab-voice">
+          <p class="page-lead">选择一套钢琴采样。切换后下一次按键生效。</p>
+          <div class="voice-grid" id="voice-grid">
+            <button class="voice-card active" type="button" data-voice="salamander" aria-pressed="true">
+              <span class="voice-kicker">CONCERT GRAND</span>
+              <strong class="voice-name">Salamander Grand</strong>
+              <span class="voice-model">Yamaha C5</span>
+              <span class="voice-credit">Alexander Holm · CC BY 3.0</span>
+            </button>
+            <button class="voice-card" type="button" data-voice="kawai" aria-pressed="false">
+              <span class="voice-kicker">STUDIO GRAND</span>
+              <strong class="voice-name">Kawai Grand</strong>
+              <span class="voice-model">VCSL</span>
+              <span class="voice-credit">Versilian Studios · CC0 1.0</span>
+            </button>
+            <button class="voice-card" type="button" data-voice="meta" aria-pressed="false">
+              <span class="voice-kicker">UPRIGHT</span>
+              <strong class="voice-name">Meta Upright</strong>
+              <span class="voice-model">88-key upright</span>
+              <span class="voice-credit">Meta Open Sound · CC0 1.0</span>
+            </button>
+            <button class="voice-card" type="button" data-voice="ydp" aria-pressed="false">
+              <span class="voice-kicker">DISKLAVIER</span>
+              <strong class="voice-name">YDP Grand</strong>
+              <span class="voice-model">Yamaha Disklavier Pro</span>
+              <span class="voice-credit">Zenph / OLPC / FreePats · CC BY 3.0</span>
+            </button>
+          </div>
+          <p id="voice-meta" class="hint">当前音色：Salamander Grand · CC BY 3.0</p>
+          <section class="settings-card voice-note">
+            <h4>关于音色</h4>
+            <p class="hint">采样按需加载；首次切换某个音色可能需要几秒钟。所有音源均可再分发，完整署名与修改说明见各目录下的 <code>CREDITS.txt</code>。</p>
+          </section>
+          <select id="voice" hidden aria-label="钢琴音源">
+            <option value="salamander">Salamander Grand · Yamaha C5</option>
+            <option value="kawai">Kawai Grand · VCSL</option>
+            <option value="meta">Meta Upright · 立式</option>
+            <option value="ydp">YDP Grand · Disklavier</option>
+          </select>
+        </section>
 
-    <section class="sec">
-      <h3>曲目</h3>
-      <div class="row">
-        <button id="btn-midi" type="button">导入 MIDI</button>
-        <button id="btn-demo" type="button">演示曲</button>
-        <button id="btn-song-clear" type="button">清除</button>
-      </div>
-      <p id="song-detail" class="status">还没有曲目</p>
-      <label class="chk"><input id="chk-loop" type="checkbox" /> 循环</label>
-      <label class="lbl"><span>播放速度</span><span id="speed-label">1.00×</span></label>
-      <input id="speed" type="range" min="50" max="150" step="1" value="100" />
-      <label class="chk"><input id="chk-guide" type="checkbox" checked /> 音游模式播放提示音</label>
-      <label class="chk"><input id="chk-drums" type="checkbox" /> 包含打击乐通道</label>
-    </section>
+        <section id="settings-page-play" class="settings-page" data-page="play" data-title="演奏" role="tabpanel" aria-labelledby="settings-tab-play">
+          <p class="page-lead">连接电钢琴、载入 MIDI，并控制播放与录音。</p>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <h4>电钢琴</h4>
+              <p class="hint">用 USB 连接电钢琴，浏览器弹出权限时选择允许。请使用 Chrome 或 Edge。</p>
+              <label class="lbl" for="midi-select">输入设备</label>
+              <div class="row">
+                <select id="midi-select"><option value="*">全部设备</option></select>
+                <button id="btn-midi-refresh" type="button">刷新</button>
+              </div>
+              <p id="midi-status" class="status">正在查找设备…</p>
+              <label class="chk"><input id="chk-live" type="checkbox" /> 电脑发声（电钢琴自己有声音时建议关闭）</label>
+            </section>
 
-    <section class="sec">
-      <h3>模式</h3>
-      <div class="seg" id="mode-seg">
-        <button type="button" data-mode="free" class="active">自由演奏</button>
-        <button type="button" data-mode="auto">自动演奏</button>
-        <button type="button" data-mode="rhythm">音游模式</button>
-      </div>
-      <p class="hint">自由演奏是实时瀑布光效。自动演奏会把 MIDI 画成下落光轨。音游模式需要自己打点，并统计准确率。</p>
-    </section>
+            <section class="settings-card">
+              <h4>曲目</h4>
+              <div class="row">
+                <button id="btn-midi" type="button">导入 MIDI</button>
+                <button id="btn-demo" type="button">演示曲</button>
+                <button id="btn-song-clear" type="button">清除</button>
+              </div>
+              <p id="song-detail" class="status">还没有曲目</p>
+              <label class="chk"><input id="chk-loop" type="checkbox" /> 循环</label>
+              <label class="lbl"><span>播放速度</span><span id="speed-label">1.00×</span></label>
+              <input id="speed" type="range" min="50" max="150" step="1" value="100" />
+              <label class="chk"><input id="chk-guide" type="checkbox" checked /> 音游模式播放提示音</label>
+              <label class="chk"><input id="chk-drums" type="checkbox" /> 包含打击乐通道</label>
+            </section>
 
-    <section class="sec">
-      <h3>录音</h3>
-      <div class="row">
-        <button id="btn-rec" type="button">录制演奏</button>
-        <button id="btn-export-midi" type="button">导出 MIDI</button>
-      </div>
-      <div class="oct">
-        <span>电脑键盘</span>
-        <button id="btn-oct-down" type="button">－</button>
-        <strong id="octave-label">C4 – F5</strong>
-        <button id="btn-oct-up" type="button">＋</button>
-      </div>
-    </section>
+            <section class="settings-card">
+              <h4>模式</h4>
+              <div class="seg" id="mode-seg">
+                <button type="button" data-mode="free" class="active">自由演奏</button>
+                <button type="button" data-mode="auto">自动演奏</button>
+                <button type="button" data-mode="rhythm">音游模式</button>
+              </div>
+              <p class="hint">自由演奏是实时瀑布光效。自动演奏会把 MIDI 画成下落光轨。音游模式需要自己打点，并统计准确率。</p>
+            </section>
 
-    <section class="sec">
-      <h3>画面</h3>
-      <div class="row">
-        <button id="btn-bg" type="button">导入背景</button>
-        <button id="btn-bg-clear" type="button">清除</button>
-      </div>
-      <label class="lbl"><span>背景暗度</span><span id="dark-label">42%</span></label>
-      <input id="darkness" type="range" min="0" max="80" value="42" />
-      <label class="lbl"><span>背景模糊</span><span id="blur-label">0</span></label>
-      <input id="blur" type="range" min="0" max="16" value="0" />
-      <label class="lbl"><span>键盘位置上移</span><span id="lift-label">0</span></label>
-      <input id="lift" type="range" min="0" max="160" value="0" />
-      <label class="lbl" for="particle">粒子</label>
-      <select id="particle">
-        <option value="0">关闭</option>
-        <option value="1" selected>轻柔</option>
-        <option value="2">标准</option>
-        <option value="3">丰富</option>
-      </select>
-      <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
-      <input id="flow" type="range" min="0" max="100" value="78" />
-      <label class="chk"><input id="chk-labels" type="checkbox" checked /> 显示音名</label>
-      <label class="chk"><input id="chk-grid" type="checkbox" checked /> 背景线</label>
-    </section>
+            <section class="settings-card">
+              <h4>录音与键盘</h4>
+              <div class="row">
+                <button id="btn-rec" type="button">录制演奏</button>
+                <button id="btn-export-midi" type="button">导出 MIDI</button>
+              </div>
+              <div class="oct">
+                <span>电脑键盘</span>
+                <button id="btn-oct-down" type="button">－</button>
+                <strong id="octave-label">C4 – F5</strong>
+                <button id="btn-oct-up" type="button">＋</button>
+              </div>
+            </section>
+          </div>
+        </section>
 
-    <section class="sec">
-      <h3>视频</h3>
-      <label class="lbl" for="export-fps">导出帧数</label>
-      <select id="export-fps">
-        <option value="60">60 帧</option>
-        <option value="30">30 帧</option>
-      </select>
-      <label class="chk"><input id="chk-export-audio" type="checkbox" checked /> 导出声音</label>
-      <div class="row">
-        <button id="btn-video" type="button">录制画面</button>
-        <button id="btn-export-video" type="button">导出整曲视频</button>
-      </div>
-      <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
-    </section>
+        <section id="settings-page-stage" class="settings-page" data-page="stage" data-title="画面" role="tabpanel" aria-labelledby="settings-tab-stage">
+          <p class="page-lead">调整背景、键盘位置和粒子强度，改动会实时生效。</p>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <h4>背景</h4>
+              <div class="row">
+                <button id="btn-bg" type="button">导入背景</button>
+                <button id="btn-bg-clear" type="button">清除</button>
+              </div>
+              <label class="lbl"><span>背景暗度</span><span id="dark-label">42%</span></label>
+              <input id="darkness" type="range" min="0" max="80" value="42" />
+              <label class="lbl"><span>背景模糊</span><span id="blur-label">0</span></label>
+              <input id="blur" type="range" min="0" max="16" value="0" />
+            </section>
 
-    <section class="sec help">
-      <h3>快捷键</h3>
-      <p>空格 播放 / 暂停 · Esc 停止 · 1 2 3 切换模式</p>
-      <p>R 录制 MIDI · V 录制画面 · Z X 升降八度</p>
-      <p>按住 Shift 时电脑键盘力度更轻。鼠标也可以直接点琴键。</p>
-      <h3>音源与字体</h3>
-      <p>Salamander Grand Piano：Alexander Holm，CC BY 3.0。</p>
-      <p>Kawai Grand：Versilian Studios VCSL，CC0 1.0。</p>
-      <p>Meta Upright：Meta Open Sound，CC0 1.0。</p>
-      <p>YDP Grand：Zenph / OLPC / FreePats，CC BY 3.0。</p>
-      <p>字体：Noto Sans SC 与 Oxanium，SIL OFL 1.1。</p>
-    </section>
-  </aside>
+            <section class="settings-card">
+              <h4>键盘与粒子</h4>
+              <label class="lbl"><span>键盘位置上移</span><span id="lift-label">0</span></label>
+              <input id="lift" type="range" min="0" max="160" value="0" />
+              <label class="lbl" for="particle">粒子</label>
+              <select id="particle">
+                <option value="0">关闭</option>
+                <option value="1" selected>轻柔</option>
+                <option value="2">标准</option>
+                <option value="3">丰富</option>
+              </select>
+              <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
+              <input id="flow" type="range" min="0" max="100" value="78" />
+              <label class="chk"><input id="chk-labels" type="checkbox" checked /> 显示音名</label>
+              <label class="chk"><input id="chk-grid" type="checkbox" checked /> 背景线</label>
+            </section>
+
+            <section class="settings-card wide">
+              <h4>提示</h4>
+              <p class="hint">背景图会自动模糊并压暗；键盘上移可以给舞台留出更多空间。所有调整会立即生效，关闭设置即可查看。</p>
+            </section>
+          </div>
+        </section>
+
+        <section id="settings-page-video" class="settings-page" data-page="video" data-title="视频" role="tabpanel" aria-labelledby="settings-tab-video">
+          <p class="page-lead">录下当前画面，或直接导出整曲 MP4。</p>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <h4>导出设置</h4>
+              <label class="lbl" for="export-fps">导出帧数</label>
+              <select id="export-fps">
+                <option value="60">60 帧</option>
+                <option value="30">30 帧</option>
+              </select>
+              <label class="chk"><input id="chk-export-audio" type="checkbox" checked /> 导出声音</label>
+            </section>
+
+            <section class="settings-card">
+              <h4>录制与导出</h4>
+              <div class="row">
+                <button id="btn-video" type="button">录制画面</button>
+                <button id="btn-export-video" type="button">导出整曲视频</button>
+              </div>
+              <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
+            </section>
+          </div>
+        </section>
+
+        <section id="settings-page-about" class="settings-page" data-page="about" data-title="关于" role="tabpanel" aria-labelledby="settings-tab-about">
+          <p class="page-lead">快捷键、音源许可与项目信息。</p>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <h4>快捷键</h4>
+              <p>空格 播放 / 暂停 · Esc 停止 · 1 2 3 切换模式</p>
+              <p>R 录制 MIDI · V 录制画面 · Z X 升降八度</p>
+              <p>按住 Shift 时电脑键盘力度更轻。鼠标也可以直接点琴键。</p>
+            </section>
+
+            <section class="settings-card">
+              <h4>音源与许可</h4>
+              <p>Salamander Grand Piano：Alexander Holm，CC BY 3.0。</p>
+              <p>Kawai Grand：Versilian Studios VCSL，CC0 1.0。</p>
+              <p>Meta Upright：Meta Open Sound，CC0 1.0。</p>
+              <p>YDP Grand：Zenph / OLPC / FreePats，CC BY 3.0。</p>
+              <p>字体：Noto Sans SC 与 Oxanium，SIL OFL 1.1。</p>
+            </section>
+
+            <section class="settings-card wide">
+              <h4>项目</h4>
+              <p>Rivulet Piano v2.0.0</p>
+              <p><a href="https://github.com/Lenkmat/Rivulet_Piano" target="_blank" rel="noreferrer">GitHub 仓库</a></p>
+              <p><a href="https://piano.rivulet.org.cn" target="_blank" rel="noreferrer">piano.rivulet.org.cn</a></p>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
 
   <div id="rec-badge" hidden><i></i><span>REC</span></div>
   <div id="export-mask" hidden role="dialog" aria-modal="true" aria-labelledby="export-title">

@@ -79,8 +79,15 @@ const els = {
   particle: $('particle'),
   voice: $('voice'),
   voiceMeta: $('voice-meta'),
-  settings: $('btn-settings'),
-  panelClose: $('btn-panel-close'),
+  voiceGrid: $('voice-grid'),
+  voiceCards: [...document.querySelectorAll('.voice-card')],
+  settingsButton: $('btn-settings'),
+  settings: $('settings'),
+  settingsClose: $('btn-settings-close'),
+  settingsBack: $('btn-settings-back'),
+  settingsTitle: $('settings-page-title'),
+  settingsTabs: [...document.querySelectorAll('.settings-tab')],
+  settingsPages: [...document.querySelectorAll('.settings-page')],
   welcomeDemo: $('btn-welcome-demo'),
   welcomeMidi: $('btn-welcome-midi'),
   octave: $('octave-label'),
@@ -102,6 +109,7 @@ let exportPhase = null;
 let pendingVideo = null;
 let toastTimer = 0;
 let frameAcc = 0;
+let currentSettingsPage = 'voice';
 
 renderer.setPlayingGetter(() => engine.isPlaying());
 renderer.setTimeGetter(() => engine.getSongTime());
@@ -133,7 +141,8 @@ engine.on('ended', () => {
 
 applySettings();
 bindControls();
-$('panel').inert = true;
+els.settings.inert = true;
+showSettingsPage('voice');
 renderer.start();
 refreshMidi();
 window.addEventListener('pointerdown', () => engine.resume());
@@ -181,7 +190,7 @@ function saveSettings() {
 
 function updateVoiceMeta() {
   const voice = engine.voices[settings.voice] || engine.voices.salamander;
-  els.voiceMeta.textContent = `${voice.credit} · ${voice.license}`;
+  els.voiceMeta.textContent = `当前音色：${voice.name} · ${voice.license}`;
 }
 
 function flowLookAhead(value) {
@@ -220,11 +229,13 @@ function applySettings() {
     settings.voice = 'salamander';
     els.voice.value = 'salamander';
     updateVoiceMeta();
+    renderVoiceCards();
     engine.setVoice('salamander').catch(() => {});
     saveSettings();
   });
   els.voice.value = settings.voice;
   updateVoiceMeta();
+  renderVoiceCards();
   els.particle.value = String(settings.particle);
   els.flow.value = settings.flow;
   els.flowLabel.textContent = flowText(settings.flow);
@@ -590,6 +601,13 @@ function bindKeys() {
       event.preventDefault();
       return;
     }
+    if (document.body.classList.contains('settings-open')) {
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        closeSettings();
+      }
+      return;
+    }
     const tag = event.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (event.code === 'Space') {
@@ -597,10 +615,6 @@ function bindKeys() {
       event.preventDefault();
       togglePlay();
     } else if (event.code === 'Escape') {
-      if (document.body.classList.contains('panel-open')) {
-        closePanel();
-        return;
-      }
       engine.stop();
       sync();
     } else if (event.code === 'Digit1') setMode('free');
@@ -632,32 +646,81 @@ function toggleFull() {
   else document.documentElement.requestFullscreen?.();
 }
 
-function closePanel() {
-  document.body.classList.remove('panel-open');
-  els.settings.setAttribute('aria-expanded', 'false');
-  $('panel').inert = true;
+function openSettings() {
+  document.body.classList.add('settings-open');
+  els.settings.inert = false;
+  els.settingsButton.setAttribute('aria-expanded', 'true');
+  $('topbar').inert = true;
+  $('welcome').inert = true;
+  showSettingsPage(currentSettingsPage);
+  requestAnimationFrame(() => els.settingsClose.focus({ preventScroll: true }));
+}
+
+function closeSettings() {
+  document.body.classList.remove('settings-open');
+  els.settings.inert = true;
+  els.settingsButton.setAttribute('aria-expanded', 'false');
+  $('topbar').inert = false;
+  $('welcome').inert = false;
+  els.settingsButton.focus({ preventScroll: true });
+}
+
+function showSettingsPage(page) {
+  const target = els.settingsPages.find((item) => item.dataset.page === page) || els.settingsPages[0];
+  if (!target) return;
+  currentSettingsPage = target.dataset.page;
+  for (const tab of els.settingsTabs) {
+    const active = tab.dataset.page === currentSettingsPage;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  for (const item of els.settingsPages) {
+    item.classList.toggle('active', item === target);
+  }
+  els.settingsTitle.textContent = target.dataset.title || currentSettingsPage;
+  target.scrollTop = 0;
+}
+
+function renderVoiceCards() {
+  for (const card of els.voiceCards) {
+    const active = card.dataset.voice === settings.voice;
+    card.classList.toggle('active', active);
+    card.setAttribute('aria-pressed', String(active));
+  }
 }
 
 function bindControls() {
   bindPointer();
   bindKeys();
   $('btn-collapse').onclick = () => {
-    closePanel();
+    closeSettings();
     document.body.classList.add('chrome-hidden');
   };
   $('btn-open').onclick = () => document.body.classList.remove('chrome-hidden');
-  els.settings.onclick = () => {
-    const open = !document.body.classList.contains('panel-open');
-    document.body.classList.toggle('panel-open', open);
-    els.settings.setAttribute('aria-expanded', String(open));
-    $('panel').inert = !open;
-  };
-  els.panelClose.onclick = () => closePanel();
-  document.addEventListener('pointerdown', (event) => {
-    if (!document.body.classList.contains('panel-open')) return;
-    if (els.settings.contains(event.target) || $('panel').contains(event.target) || $('topbar').contains(event.target)) return;
-    closePanel();
-  }, true);
+  els.settingsButton.onclick = () => openSettings();
+  els.settingsClose.onclick = () => closeSettings();
+  els.settingsBack.onclick = () => closeSettings();
+  for (const tab of els.settingsTabs) {
+    tab.onclick = () => showSettingsPage(tab.dataset.page);
+    tab.onkeydown = (event) => {
+      const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'];
+      if (!keys.includes(event.key)) return;
+      event.preventDefault();
+      const index = els.settingsTabs.indexOf(tab);
+      const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+      const next = els.settingsTabs[(index + step + els.settingsTabs.length) % els.settingsTabs.length];
+      showSettingsPage(next.dataset.page);
+      next.focus();
+    };
+  }
+  for (const card of els.voiceCards) {
+    card.onclick = () => {
+      if (card.dataset.voice === settings.voice) return;
+      els.voice.value = card.dataset.voice;
+      els.voice.dispatchEvent(new Event('change'));
+    };
+  }
   els.welcomeDemo.onclick = () => loadDemo();
   els.welcomeMidi.onclick = () => $('file-midi').click();
   els.voice.onchange = async () => {
@@ -665,20 +728,24 @@ function bindControls() {
     const previous = engine.getVoice();
     if (next === previous) return;
     els.voice.disabled = true;
+    els.voiceCards.forEach((card) => { card.disabled = true; });
     toast('正在加载音色…');
     try {
       await engine.setVoice(next);
       settings.voice = next;
       updateVoiceMeta();
+      renderVoiceCards();
       saveSettings();
       toast(`已切换：${engine.voices[next].name}`);
     } catch (error) {
       console.warn(error);
       els.voice.value = previous;
+      renderVoiceCards();
       toast('音色加载失败');
       try { await engine.setVoice(previous); } catch { /* ignore */ }
     } finally {
       els.voice.disabled = false;
+      els.voiceCards.forEach((card) => { card.disabled = false; });
     }
   };
   $('btn-midi-refresh').onclick = () => refreshMidi();

@@ -1,4 +1,5 @@
 import { noteName } from '../piano/layout.js';
+import { rgba } from '../util.js';
 import { PALETTE, noteColor } from './palette.js';
 
 const BLACK_H = 0.66;
@@ -84,16 +85,34 @@ function paintWhiteLit(ctx, key, opts) {
   const { keyTop, keyH } = opts;
   const level = glowLevel(key.midi, opts.glow);
   if (level <= 0.012) return;
+  const color = keyColor(key.midi, opts.glow);
   const x = key.x + 0.6;
   const w = Math.max(1, key.w - 1.2);
-  whitePath(ctx, x, keyTop, w, keyH, 3);
+
   ctx.save();
+  whitePath(ctx, x, keyTop, w, keyH, 3);
+  ctx.shadowColor = rgba(color, 0.6 * level);
+  ctx.shadowBlur = 24 * level;
   ctx.globalAlpha = Math.min(0.92, 0.6 + level * 0.32);
-  ctx.fillStyle = keyColor(key.midi, opts.glow);
+  ctx.fillStyle = color;
   ctx.fill();
-  ctx.globalAlpha = Math.min(0.4, level * 0.35);
-  ctx.strokeStyle = '#ffffff';
+  ctx.restore();
+
+  ctx.save();
+  whitePath(ctx, x, keyTop, w, keyH, 3);
+  ctx.clip();
+  const spill = ctx.createLinearGradient(0, keyTop, 0, keyTop + keyH * 0.36);
+  spill.addColorStop(0, `rgba(255,255,255,${0.5 * level})`);
+  spill.addColorStop(0.18, rgba(color, 0.55 * level));
+  spill.addColorStop(0.6, rgba(color, 0.16 * level));
+  spill.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = spill;
+  ctx.fillRect(x, keyTop, w, keyH * 0.36);
+  ctx.strokeStyle = `rgba(255,255,255,${0.42 + level * 0.35})`;
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 1, keyTop + 1);
+  ctx.lineTo(x + w - 1, keyTop + 1);
   ctx.stroke();
   ctx.restore();
 }
@@ -101,15 +120,33 @@ function paintWhiteLit(ctx, key, opts) {
 function paintBlackLit(ctx, key, opts) {
   const level = glowLevel(key.midi, opts.glow);
   if (level <= 0.012) return;
+  const color = keyColor(key.midi, opts.glow);
   const box = blackBox(key, opts.keyTop, opts.keyH);
-  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
+
   ctx.save();
+  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
+  ctx.shadowColor = rgba(color, 0.7 * level);
+  ctx.shadowBlur = 26 * level;
   ctx.globalAlpha = Math.min(0.95, 0.55 + level * 0.4);
-  ctx.fillStyle = keyColor(key.midi, opts.glow);
+  ctx.fillStyle = color;
   ctx.fill();
-  ctx.globalAlpha = Math.min(0.5, level * 0.45);
-  ctx.strokeStyle = '#ffffff';
+  ctx.restore();
+
+  ctx.save();
+  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
+  ctx.clip();
+  const spill = ctx.createLinearGradient(0, box.y, 0, box.y + box.h * 0.55);
+  spill.addColorStop(0, `rgba(255,255,255,${0.42 * level})`);
+  spill.addColorStop(0.2, rgba(color, 0.6 * level));
+  spill.addColorStop(0.55, rgba(color, 0.18 * level));
+  spill.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = spill;
+  ctx.fillRect(box.x, box.y, box.w, box.h * 0.55);
+  ctx.strokeStyle = `rgba(255,255,255,${0.38 + level * 0.3})`;
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(box.x + 1, box.y + 1);
+  ctx.lineTo(box.x + box.w - 1, box.y + 1);
   ctx.stroke();
   ctx.restore();
 }
