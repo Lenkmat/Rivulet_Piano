@@ -1,30 +1,36 @@
 # Rivulet Piano
 
-在浏览器里演奏和观看的 MIDI 视觉钢琴。接上电钢琴，或导入一首 MIDI，音符会变成落到琴键上的瀑布流，配上克制的粒子和扁平毛玻璃界面。
+本项目是使用网页前端制作的可供演奏与观看的 MIDI 视觉钢琴。
+您可以接上电钢琴，或导入一首 MIDI，音符将会变成落到琴键上的瀑布流，搭配优雅的粒子特效。
+我主要采用了扁平毛玻璃与衬线字体作为界面的设计语言——这源于我的理念：本项目的实际功能可以看作是古典与现代的美妙交集。
+
+This project is a web-based MIDI visualizer designed for both performance and viewing.
+You can connect an electronic piano or import a MIDI file; the notes appear as a "waterfall" cascading onto the piano keys, complemented by elegant particle effects.
+For the user interface, I opted for a "flat, frosted-glass" aesthetic paired with serif typography—a choice rooted in my vision of the project as a beautiful intersection between the classical and the modern.
 
 在线使用：<https://piano.rivulet.org.cn>
 
-## 可以做什么
+## 基本功能
 
 - 用 USB 电钢琴、电脑键盘或鼠标演奏
-- 导入 MIDI，自由演奏、自动播放，或切到音游模式
-- 在 4 套开源钢琴音色之间切换
+- 导入 MIDI，自由演奏、自动播放，或切换为音游模式
+- 在 4 套开源钢琴音色之间自由切换
 - 自动读取 MIDI 里的曲名与作者，识别不到时用文件名兜底
 - 正确处理延音踏板（CC64）：画面按按键时长断开，声音按踏板延续
-- 录下来导出 MIDI，也可以录画面、导出整曲视频
+- 录下弹奏的曲目并导出为 MIDI 文件，或者录制演奏画面并以 60 帧导出整曲视频
 
-请使用 Chrome 或 Edge。电钢琴自己有声音时，可以关掉「电脑发声」。
+请使用 Chrome 或 Edge 以获得使用本项目的最佳体验。当您使用电钢琴连接至本项目时，建议您关掉「电脑发声」。
 
 ## 本地开发
 
-需要已安装 [Node.js](https://nodejs.org)。在项目目录执行：
+需要本地已安装 [Node.js](https://nodejs.org)。在项目目录执行：
 
 ```bash
 npm install
 npm run dev
 ```
 
-浏览器会打开 http://127.0.0.1:5173/ 。
+届时，浏览器将自动打开 http://127.0.0.1:5173/ 。
 
 ## 构建与部署
 
@@ -33,11 +39,11 @@ npm install
 npm run build
 ```
 
-构建产物在 `dist/`，把里面的文件作为静态站点根目录即可，不需要 Node.js 常驻进程，也不需要任何后端接口。
+构建产物在 `dist/`，把里面的文件作为静态站点根目录即可。本项目无需 Node.js 常驻进程，也不需要任何后端接口。
 
 ## 音色
 
-页面只加载当前选中的一套采样，切换音色时再请求对应目录。
+页面将仅加载当前选中的一套采样，切换音色时再请求对应目录。
 
 | 音色 | 钢琴 | 来源 | 许可 |
 | --- | --- | --- | --- |
@@ -46,8 +52,6 @@ npm run build
 | Meta Upright | 88 键立式，Meta Open Sound | [Meta Open Sound](https://github.com/facebookincubator/Meta-open-sound) | CC0 1.0 |
 | YDP Grand | Yamaha Disklavier Pro，Zenph / OLPC / FreePats | [FreePats](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) | CC BY 3.0 |
 
-每个音色目录下的 `CREDITS.txt` 记录了作者、来源、许可和对采样所做的处理。
+每个音色目录下的 `CREDITS.txt` 记录了作者、来源、许可及对采样所做的处理。
 
-页面字体是 Noto Sans SC 与 Oxanium，均按 SIL Open Font License 1.1 使用，字体文件随页面一起分发。
-
-开源让世界更美好。
+页面字体为 Noto Sans SC 与 Oxanium，均按 SIL Open Font License 1.1 使用，字体文件将随页面一起分发。
