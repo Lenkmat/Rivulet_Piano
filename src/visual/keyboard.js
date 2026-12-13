@@ -103,17 +103,26 @@ function paintWhiteLit(ctx, key, opts) {
   ctx.save();
   whitePath(ctx, x, keyTop, w, keyH);
   ctx.shadowColor = rgba(color, 0.65 * level);
-  ctx.shadowBlur = 26 * level;
+  ctx.shadowBlur = 34 * level;
   ctx.globalAlpha = Math.min(0.95, 0.62 + level * 0.32);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
 
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const bleed = ctx.createLinearGradient(0, keyTop - 30, 0, keyTop);
+  bleed.addColorStop(0, rgba(color, 0));
+  bleed.addColorStop(1, rgba(color, 0.3 * level));
+  ctx.fillStyle = bleed;
+  ctx.fillRect(x, keyTop - 30, w, 30);
+  ctx.restore();
+
+  ctx.save();
   whitePath(ctx, x, keyTop, w, keyH);
   ctx.clip();
   const spill = ctx.createLinearGradient(0, keyTop, 0, keyTop + keyH * 0.38);
-  spill.addColorStop(0, `rgba(255,255,255,${0.55 * level})`);
+  spill.addColorStop(0, `rgba(255,255,255,${0.62 * level})`);
   spill.addColorStop(0.18, rgba(color, 0.6 * level));
   spill.addColorStop(0.62, rgba(color, 0.18 * level));
   spill.addColorStop(1, rgba(color, 0));
@@ -137,17 +146,26 @@ function paintBlackLit(ctx, key, opts) {
   ctx.save();
   blackPath(ctx, box.x, box.y, box.w, box.h);
   ctx.shadowColor = rgba(color, 0.72 * level);
-  ctx.shadowBlur = 28 * level;
+  ctx.shadowBlur = 36 * level;
   ctx.globalAlpha = Math.min(0.96, 0.58 + level * 0.38);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
 
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const bleed = ctx.createLinearGradient(0, box.y - 24, 0, box.y);
+  bleed.addColorStop(0, rgba(color, 0));
+  bleed.addColorStop(1, rgba(color, 0.32 * level));
+  ctx.fillStyle = bleed;
+  ctx.fillRect(box.x, box.y - 24, box.w, 24);
+  ctx.restore();
+
+  ctx.save();
   blackPath(ctx, box.x, box.y, box.w, box.h);
   ctx.clip();
   const spill = ctx.createLinearGradient(0, box.y, 0, box.y + box.h * 0.6);
-  spill.addColorStop(0, `rgba(255,255,255,${0.46 * level})`);
+  spill.addColorStop(0, `rgba(255,255,255,${0.52 * level})`);
   spill.addColorStop(0.2, rgba(color, 0.62 * level));
   spill.addColorStop(0.58, rgba(color, 0.18 * level));
   spill.addColorStop(1, rgba(color, 0));

@@ -13,14 +13,14 @@ import { createRenderer } from './visual/renderer.js';
 const STORE = 'rivulet-piano-settings-v2';
 const defaults = {
   voice: 'salamander',
-  particle: 1,
+  particle: 2,
   flow: 78,
   volume: 82,
   speed: 100,
   guide: true,
   liveSound: true,
-  darkness: 42,
-  blur: 0,
+  darkness: 36,
+  blur: 8,
   keyLift: 0,
   labels: true,
   grid: true,
@@ -81,6 +81,9 @@ const els = {
   voice: $('voice'),
   voiceMeta: $('voice-meta'),
   voiceGrid: $('voice-grid'),
+  topImport: $('btn-top-import'),
+  topDemo: $('btn-top-demo'),
+  topRec: $('btn-top-rec'),
   voiceCards: [...document.querySelectorAll('.voice-card')],
   settingsButton: $('btn-settings'),
   settings: $('settings'),
@@ -281,6 +284,8 @@ function sync() {
   els.play.setAttribute('aria-label', playing ? '暂停' : '播放');
   els.rec.textContent = engine.isRecording() ? '停止录音' : '录制演奏';
   els.rec.classList.toggle('primary', engine.isRecording());
+  els.topRec.classList.toggle('recording', engine.isRecording());
+  els.topRec.setAttribute('aria-label', engine.isRecording() ? '停止录音' : '录制演奏');
   els.video.textContent = videoMode === 'manual' ? '停止并保存' : '录制画面';
   els.video.disabled = exporting;
   els.exportVideo.textContent = '导出整曲视频';
@@ -738,6 +743,9 @@ function bindControls() {
       els.voice.dispatchEvent(new Event('change'));
     };
   }
+  els.topImport.onclick = () => $('file-midi').click();
+  els.topDemo.onclick = () => loadDemo();
+  els.topRec.onclick = () => toggleRecord();
   els.welcomeDemo.onclick = () => loadDemo();
   els.welcomeMidi.onclick = () => $('file-midi').click();
   els.voice.onchange = async () => {

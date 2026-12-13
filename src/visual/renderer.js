@@ -35,7 +35,7 @@ export function createRenderer(canvas) {
   let keyPlateKey = '';
   let layout = null;
   let lookAhead = 2.6;
-  let particleLevel = 1;
+  let particleLevel = 2;
   let darkness = 0.45;
   let blur = 0;
   let showLabels = true;
@@ -388,17 +388,27 @@ export function createRenderer(canvas) {
     if (h < 2 || w < 2) return;
     const color = noteColor(midi);
     const v = clamp(velocity / 127, 0, 1);
-    const radius = Math.min(4, w * 0.3, h * 0.24);
+    const radius = Math.min(5, w * 0.32, h * 0.24);
     ctx.save();
-    ctx.globalAlpha = alpha * (0.1 + v * 0.08);
+    ctx.globalCompositeOperation = 'lighter';
+
+    ctx.globalAlpha = alpha * (0.16 + v * 0.12);
     ctx.fillStyle = color;
-    if (roundRect(ctx, x - 2, y - 1, w + 4, h + 2, radius + 1)) ctx.fill();
-    ctx.globalAlpha = alpha * 0.94;
+    ctx.shadowColor = rgba(color, 0.9);
+    ctx.shadowBlur = 16 + v * 14;
+    if (roundRect(ctx, x - 1.5, y - 1.5, w + 3, h + 3, radius + 1.5)) ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = alpha * (0.5 + v * 0.18);
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
-    ctx.globalAlpha = alpha * (0.2 + v * 0.18);
+
+    ctx.globalAlpha = alpha * (0.28 + v * 0.32);
     ctx.fillStyle = '#ffffff';
-    const edge = Math.min(2, Math.max(1, h * 0.05));
-    if (roundRect(ctx, x + 1, y + 1, Math.max(1, w - 2), edge, 1)) ctx.fill();
+    const core = Math.max(1.4, w * 0.34);
+    if (roundRect(ctx, x + (w - core) / 2, y, core, h, core * 0.5)) ctx.fill();
+
+    ctx.globalAlpha = alpha * (0.6 + v * 0.35);
+    if (roundRect(ctx, x, y + h - 3, w, 3, 1.5)) ctx.fill();
     ctx.restore();
   }
 
@@ -454,16 +464,18 @@ export function createRenderer(canvas) {
 
   function drawHitLine() {
     ctx.save();
-    ctx.globalAlpha = 0.24 + energy * 0.2;
-    ctx.strokeStyle = PALETTE.hitLine;
+    ctx.globalAlpha = 0.3 + energy * 0.45;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
+    ctx.shadowColor = rgba(PALETTE.accent, 0.85);
+    ctx.shadowBlur = 9 + energy * 16;
     ctx.beginPath();
     ctx.moveTo(0, hitY + 0.5);
     ctx.lineTo(width, hitY + 0.5);
     ctx.stroke();
     ctx.restore();
     if (sustain) {
-      ctx.fillStyle = rgba(PALETTE.accent, 0.09);
+      ctx.fillStyle = rgba(PALETTE.accent, 0.1);
       ctx.fillRect(0, hitY - 10, width, 10);
     }
   }
