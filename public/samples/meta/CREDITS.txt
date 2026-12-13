@@ -1,0 +1,12 @@
+Meta Upright Piano
+Recorded for Meta Open Sound (Meta Creative Audio).
+
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source: https://github.com/facebookincubator/Meta-open-sound
+Path: systems/instruments/meta-piano
+
+This folder contains 30 Ogg Vorbis samples from the Vel03 (mezzo-forte) layer,
+one every minor third from A0 to C8. The files are redistributed as provided by
+the source project; no audio processing was applied.

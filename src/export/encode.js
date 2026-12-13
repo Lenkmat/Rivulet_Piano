@@ -375,7 +375,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     await yieldToUi();
     muxer.finalize();
     await disk.drain();
-    const saved = await disk.finish(filename || 'Lumina.mp4');
+    const saved = await disk.finish(filename || 'Rivulet-Piano.mp4');
     finished = true;
     return saved;
   } catch (error) {

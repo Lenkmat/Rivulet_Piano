@@ -1,5 +1,5 @@
-const FILE = 'lumina-export.mp4';
-const META = 'lumina-export-meta.json';
+const FILE = 'rivulet-piano-export.mp4';
+const META = 'rivulet-piano-export-meta.json';
 
 let handle = null;
 let chain = Promise.resolve();
@@ -48,7 +48,7 @@ async function finish(filename) {
   const writable = await metaHandle.createWritable();
   await writable.write(JSON.stringify({
     complete: true,
-    filename: filename || 'Lumina.mp4',
+    filename: filename || 'Rivulet-Piano.mp4',
     size,
     savedAt: Date.now()
   }));

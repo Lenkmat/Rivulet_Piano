@@ -25,7 +25,7 @@ function chunk(type, data) {
 
 export function encodeMidi(events, options = {}) {
   const bpm = Math.max(20, Math.min(400, options.bpm || 120));
-  const title = options.title || 'LUMINA';
+  const title = options.title || 'Rivulet Piano';
   const uspq = Math.round(60000000 / bpm);
   const data = [0x00, 0xff, 0x51, 0x03, (uspq >> 16) & 255, (uspq >> 8) & 255, uspq & 255];
   const titleBytes = [...new TextEncoder().encode(title)];

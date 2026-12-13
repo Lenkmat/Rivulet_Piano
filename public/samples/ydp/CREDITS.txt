@@ -1,0 +1,14 @@
+YDP Grand Piano (Yamaha Disklavier Pro)
+Performed by Zenph Studios for the OLPC sound sample library.
+SoundFont and modifications by Roberto (FreePats).
+
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Source: https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+Original OLPC samples: http://wiki.laptop.org/go/Sound_samples
+
+This folder contains 30 Ogg Vorbis samples rendered from the YDP Grand Piano
+SoundFont at velocity 90, one every minor third from A0 to C8. The notes were
+rendered without reverb/chorus, trimmed to about 9 seconds, faded out,
+resampled to 44.1 kHz, and encoded as Ogg Vorbis for web playback.

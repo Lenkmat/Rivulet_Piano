@@ -1,6 +1,6 @@
 import { createLayout, hitTest } from '../piano/layout.js';
-import { clamp, formatTime, lowerBound, rgba, roundRect } from '../util.js';
-import { getTheme } from './theme.js';
+import { clamp, lowerBound, rgba, roundRect } from '../util.js';
+import { PALETTE, noteColor, smokeColor } from './palette.js';
 import { createParticles } from './particles.js';
 import { drawKeyboard, renderKeyboardPlate } from './keyboard.js';
 
@@ -9,10 +9,10 @@ const HIT_LATE = 0.14;
 const PERFECT = 0.045;
 const GREAT = 0.085;
 const JUDGE = {
-  perfect: ['PERFECT', '#fff4c2'],
-  great: ['GREAT', '#9efcff'],
-  good: ['GOOD', '#d7c6ff'],
-  miss: ['MISS', '#ff6b8a']
+  perfect: ['PERFECT', PALETTE.text],
+  great: ['GREAT', PALETTE.accentSoft],
+  good: ['GOOD', PALETTE.muted],
+  miss: ['MISS', PALETTE.coral]
 };
 const SCORE = { perfect: 300, great: 200, good: 100 };
 
@@ -21,35 +21,23 @@ export function createRenderer(canvas) {
   let ctx = viewCtx;
   let exportCanvas = null;
   const particles = createParticles();
-  const stars = Array.from({ length: 90 }, () => ({
-    x: Math.random(),
-    y: Math.random() * 0.78,
-    r: Math.random() * 1.3 + 0.3,
-    p: Math.random() * Math.PI * 2,
-    s: 0.6 + Math.random() * 1.6
-  }));
 
-  let theme = getTheme('neon');
-  let flowColors = [];
-  let smokeColors = [];
   let dpr = 1;
   let width = 1;
   let height = 1;
   let keyH = 180;
-  let keyLift = 32;
+  let keyLift = 0;
   let hitY = 400;
   let recording = false;
   let pixelBudget = 2560 * 1440;
-  let bgPulse = false;
   let stillBg = null;
   let keyPlate = null;
   let keyPlateKey = '';
   let layout = null;
   let lookAhead = 2.6;
-  let particleLevel = 2;
+  let particleLevel = 1;
   let darkness = 0.45;
   let blur = 0;
-  let clean = false;
   let showLabels = true;
   let showGrid = true;
   let mode = 'free';
@@ -59,8 +47,7 @@ export function createRenderer(canvas) {
   let bgCache = null;
   let bgKey = '';
   let vignette = null;
-  let wash = null;
-  const orbSprites = new Map();
+  let noiseCanvas = null;
   let songRef = null;
   let energy = 0;
   let combo = 0;
@@ -87,21 +74,18 @@ export function createRenderer(canvas) {
   let raf = 0;
   let suspended = false;
 
-  particles.setPalette([theme.accent]);
+  particles.setPalette([PALETTE.accent, PALETTE.accentSoft, PALETTE.warm, PALETTE.coral]);
 
   function layoutFrame(nextWidth, nextHeight) {
     width = Math.max(1, nextWidth);
     height = Math.max(1, nextHeight);
     const lift = Math.max(0, Math.min(keyLift, height * 0.22));
     const room = Math.max(1, height - lift);
-    let nextKey = Math.min(room * 0.28, 220);
-    const waterfall = Math.min(room * 0.62, 160);
-    if (room - nextKey < waterfall) nextKey = Math.max(72, room - waterfall);
-    keyH = nextKey;
+    keyH = clamp(room * 0.22, 96, 220);
+    if (room - keyH < 100) keyH = Math.max(72, room - 100);
     hitY = Math.max(48, height - keyH - lift);
-    layout = createLayout(width, 8);
+    layout = createLayout(width, 0);
     vignette = null;
-    wash = null;
     stillBg = null;
     bgKey = '';
     keyPlate = null;
@@ -135,7 +119,7 @@ export function createRenderer(canvas) {
       glow.set(midi, {
         held: true,
         vel: velocity || prev?.vel || liveHolds.get(midi) || 80,
-        color: noteColor('flow', midi),
+        color: noteColor(midi),
         level: retrigger ? 0 : 1,
         darkUntil: retrigger ? glowClock + 0.06 : 0
       });
@@ -165,30 +149,18 @@ export function createRenderer(canvas) {
     }
   }
 
-  function paletteOf(kind) {
-    const custom = kind === 'smoke' ? smokeColors : flowColors;
-    return custom.length ? custom : [theme.accent];
-  }
-
-  function noteColor(kind, midi) {
-    const colors = paletteOf(kind);
-    if (colors.length === 1) return colors[0];
-    const t = (clamp(midi, 21, 108) - 21) / 87;
-    return colors[Math.min(colors.length - 1, Math.floor(t * colors.length))];
-  }
-
   function burstAt(midi, velocity, big) {
     const key = layout?.byMidi[clamp(midi, 21, 108)];
     if (!key) return;
     particles.burst({
       x: key.x + key.w / 2,
       y: hitY,
-      hex: noteColor('smoke', midi),
+      hex: smokeColor(midi),
       vel: velocity,
       level: particleMul(),
       big
     });
-    energy = Math.min(1, energy + (big ? 0.48 : 0.16) + velocity / 520);
+    energy = Math.min(1, energy + (big ? 0.4 : 0.14) + velocity / 620);
   }
 
   function accuracy() {
@@ -214,7 +186,7 @@ export function createRenderer(canvas) {
       maxCombo = Math.max(maxCombo, combo);
       counts[kind]++;
       score += Math.round(SCORE[kind] * (1 + Math.min(combo, 80) / 80));
-      comboScale = 1.4;
+      comboScale = 1.35;
       burstAt(note.midi, note.velocity, kind === 'perfect' || note.velocity > 104);
     }
     popJudge(kind);
@@ -291,69 +263,42 @@ export function createRenderer(canvas) {
     return off;
   }
 
+  function noiseOverlay(target) {
+    if (!noiseCanvas) {
+      noiseCanvas = document.createElement('canvas');
+      noiseCanvas.width = noiseCanvas.height = 96;
+      const g = noiseCanvas.getContext('2d');
+      const image = g.createImageData(96, 96);
+      for (let i = 0; i < image.data.length; i += 4) {
+        const v = Math.random() * 255;
+        image.data[i] = v;
+        image.data[i + 1] = v;
+        image.data[i + 2] = v;
+        image.data[i + 3] = Math.random() * 22;
+      }
+      g.putImageData(image, 0, 0);
+    }
+    const pattern = target.createPattern(noiseCanvas, 'repeat');
+    if (!pattern) return;
+    target.save();
+    target.globalAlpha = 0.55;
+    target.fillStyle = pattern;
+    target.fillRect(0, 0, width, height);
+    target.restore();
+  }
+
   function backdrop() {
-    if (wash && wash.w === width && wash.h === height && wash.theme === theme.id) return wash;
     const plate = document.createElement('canvas');
     plate.width = Math.max(1, Math.round(width * dpr));
     plate.height = Math.max(1, Math.round(height * dpr));
     const g = plate.getContext('2d');
-    const base = g.createLinearGradient(0, 0, 0, plate.height);
-    base.addColorStop(0, theme.bg[0]);
-    base.addColorStop(0.55, theme.bg[1]);
-    base.addColorStop(1, theme.bg[2]);
-    g.fillStyle = base;
+    g.fillStyle = PALETTE.bg;
     g.fillRect(0, 0, plate.width, plate.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    noiseOverlay(g);
     plate.w = width;
     plate.h = height;
-    plate.theme = theme.id;
-    wash = plate;
     return plate;
-  }
-
-  function orbSprite(color) {
-    const cached = orbSprites.get(color);
-    if (cached) return cached;
-    const size = 256;
-    const plate = document.createElement('canvas');
-    plate.width = plate.height = size;
-    const g = plate.getContext('2d');
-    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, rgba(color, 0.85));
-    grad.addColorStop(1, rgba(color, 0));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, size, size);
-    orbSprites.set(color, plate);
-    return plate;
-  }
-
-  function drawStars(now) {
-    for (const star of stars) {
-      const alpha = 0.25 + Math.sin(now * star.s + star.p) * 0.2;
-      ctx.fillStyle = `rgba(230,245,255,${alpha})`;
-      ctx.beginPath();
-      ctx.arc(star.x * width, star.y * hitY, star.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawOrbs(target, now, pulse) {
-    const orbs = [
-      [0.25, 0.3, theme.accent],
-      [0.75, 0.42, theme.accent2],
-      [0.5, 0.7, theme.palette[4]]
-    ];
-    target.save();
-    target.globalCompositeOperation = 'lighter';
-    const span = Math.max(width, height) * (pulse ? 0.56 + energy * 0.1 : 0.5);
-    orbs.forEach((orb, index) => {
-      const driftX = pulse ? Math.sin(now * 0.08 + index) * 0.06 : 0;
-      const driftY = pulse ? Math.cos(now * 0.06 + index) * 0.04 : 0;
-      const x = width * (orb[0] + driftX);
-      const y = height * (orb[1] + driftY);
-      target.globalAlpha = pulse ? 0.2 + energy * 0.08 : 0.16;
-      target.drawImage(orbSprite(orb[2]), x - span / 2, y - span / 2, span, span);
-    });
-    target.restore();
   }
 
   function drawVignette(target) {
@@ -362,9 +307,9 @@ export function createRenderer(canvas) {
       vignette.width = Math.max(1, Math.round(width));
       vignette.height = Math.max(1, Math.round(height));
       const g = vignette.getContext('2d');
-      const grad = g.createRadialGradient(width / 2, height / 2, height * 0.2, width / 2, height * 0.45, height * 0.78);
+      const grad = g.createRadialGradient(width / 2, height * 0.42, height * 0.18, width / 2, height * 0.45, height * 0.8);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.62)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.52)');
       g.fillStyle = grad;
       g.fillRect(0, 0, width, height);
     }
@@ -372,50 +317,40 @@ export function createRenderer(canvas) {
   }
 
   function stillBackground() {
-    if (stillBg && stillBg.w === width && stillBg.h === height && stillBg.theme === theme.id && stillBg.dpr === dpr) return stillBg;
+    if (stillBg && stillBg.w === width && stillBg.h === height && stillBg.dpr === dpr) return stillBg;
     const plate = document.createElement('canvas');
     plate.width = Math.max(1, Math.round(width * dpr));
     plate.height = Math.max(1, Math.round(height * dpr));
     const g = plate.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.drawImage(backdrop(), 0, 0, width, height);
-    drawOrbs(g, 0, false);
     drawVignette(g);
     plate.w = width;
     plate.h = height;
-    plate.theme = theme.id;
     plate.dpr = dpr;
     stillBg = plate;
     return plate;
   }
 
-  function drawBackground(now) {
-    if (!bgImage && !bgPulse) {
-      ctx.drawImage(stillBackground(), 0, 0, width, height);
-      drawStars(now);
-      return;
-    }
-    if (!bgImage) {
-      ctx.drawImage(backdrop(), 0, 0, width, height);
-      drawOrbs(ctx, now, true);
-      drawStars(now);
-    } else {
+  function drawBackground() {
+    if (bgImage) {
       const source = backgroundSource();
       if (source) ctx.drawImage(source, 0, 0, width, height);
       ctx.fillStyle = `rgba(0,0,0,${darkness})`;
       ctx.fillRect(0, 0, width, height);
+      drawVignette(ctx);
+    } else {
+      ctx.drawImage(stillBackground(), 0, 0, width, height);
     }
-    drawVignette(ctx);
   }
 
-  function drawGrid(songTime, now) {
+  function drawGrid(songTime) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, width, hitY);
     ctx.clip();
     if (showGrid && layout) {
-      ctx.globalAlpha = theme.grid * (bgImage ? 0.22 : 0.4);
-      ctx.strokeStyle = theme.accent;
+      ctx.strokeStyle = PALETTE.grid;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (const key of layout.whites) {
@@ -424,22 +359,21 @@ export function createRenderer(canvas) {
       }
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
     if (showGrid && songRef && mode !== 'free' && songRef.grid) {
       for (const beat of songRef.grid) {
         const y = yAt(beat.t, songTime);
         if (y < -8 || y > hitY) continue;
-        ctx.strokeStyle = beat.down ? rgba(theme.accent, bgImage ? 0.28 : 0.4) : 'rgba(255,255,255,0.08)';
+        ctx.strokeStyle = beat.down ? 'rgba(255,255,255,0.085)' : PALETTE.gridBeat;
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
         ctx.stroke();
       }
     } else if (showGrid) {
-      const spacing = 70;
+      const spacing = 72;
       const travel = fallSpan();
-      const shift = ((now * (travel / lookAhead) * 0.25) % spacing + spacing) % spacing;
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      const shift = ((performance.now() / 1000 * (travel / lookAhead) * 0.22) % spacing + spacing) % spacing;
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
       for (let y = hitY - shift; y > 0; y -= spacing) {
         ctx.beginPath();
         ctx.moveTo(0, y);
@@ -447,33 +381,24 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
     }
-    if (theme.scan > 0) {
-      const y = ((now * 42) % (hitY + 80)) - 40;
-      const grad = ctx.createLinearGradient(0, y - 26, 0, y + 26);
-      grad.addColorStop(0, rgba(theme.accent, 0));
-      grad.addColorStop(0.5, rgba(theme.accent, theme.scan));
-      grad.addColorStop(1, rgba(theme.accent, 0));
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, y - 26, width, 52);
-    }
     ctx.restore();
   }
 
-  function drawBar(x, y, w, h, _midi, velocity, alpha = 1) {
+  function drawBar(x, y, w, h, midi, velocity, alpha = 1) {
     if (h < 2 || w < 2) return;
-    const color = noteColor('flow', _midi);
+    const color = noteColor(midi);
+    const v = clamp(velocity / 127, 0, 1);
+    const radius = Math.min(4, w * 0.3, h * 0.24);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = rgba(color, 0.28);
-    ctx.fillRect(x - 3, y, w + 6, h);
+    ctx.globalAlpha = alpha * (0.1 + v * 0.08);
     ctx.fillStyle = color;
-    ctx.globalAlpha = alpha * 0.92;
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillRect(x + w / 2 - 0.5, y, 1, h);
-    ctx.fillStyle = '#fff';
-    ctx.globalAlpha = alpha * (0.85 + velocity / 500);
-    ctx.fillRect(x, y + h - 3, w, 3);
+    if (roundRect(ctx, x - 2, y - 1, w + 4, h + 2, radius + 1)) ctx.fill();
+    ctx.globalAlpha = alpha * 0.94;
+    if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
+    ctx.globalAlpha = alpha * (0.2 + v * 0.18);
+    ctx.fillStyle = '#ffffff';
+    const edge = Math.min(2, Math.max(1, h * 0.05));
+    if (roundRect(ctx, x + 1, y + 1, Math.max(1, w - 2), edge, 1)) ctx.fill();
     ctx.restore();
   }
 
@@ -518,22 +443,6 @@ export function createRenderer(canvas) {
     }
   }
 
-  let hitGlow = null;
-
-  function hitGlowSprite() {
-    if (hitGlow) return hitGlow;
-    const plate = document.createElement('canvas');
-    plate.width = 64;
-    plate.height = 24;
-    const g = plate.getContext('2d');
-    g.shadowColor = '#ffffff';
-    g.shadowBlur = 8;
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 11, 64, 2);
-    hitGlow = plate;
-    return plate;
-  }
-
   function keyboardPlate(opts) {
     const key = `${opts.width}x${opts.height}@${opts.keyTop}x${opts.keyH}:${opts.dpr}:${opts.showLabels ? 1 : 0}`;
     if (!keyPlate || keyPlateKey !== key) {
@@ -543,50 +452,33 @@ export function createRenderer(canvas) {
     return keyPlate;
   }
 
-  function drawHitLine(now) {
-    const pulse = 0.28 + energy * 0.45 + Math.sin(now * 3) * 0.04;
-    const glow = hitGlowSprite();
+  function drawHitLine() {
     ctx.save();
-    ctx.globalAlpha = Math.max(0.18, Math.min(1, pulse));
-    ctx.drawImage(glow, 0, hitY - 11, width, 24);
+    ctx.globalAlpha = 0.24 + energy * 0.2;
+    ctx.strokeStyle = PALETTE.hitLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, hitY + 0.5);
+    ctx.lineTo(width, hitY + 0.5);
+    ctx.stroke();
     ctx.restore();
     if (sustain) {
-      ctx.fillStyle = rgba(theme.accent2, 0.16);
-      ctx.fillRect(0, hitY - 16, width, 14);
+      ctx.fillStyle = rgba(PALETTE.accent, 0.09);
+      ctx.fillRect(0, hitY - 10, width, 10);
     }
   }
 
-  function drawHud(songTime, playing, now) {
-    if (clean) {
-      if (songRef && songRef.duration > 0) {
-        ctx.fillStyle = rgba(theme.accent, 0.85);
-        ctx.fillRect(0, 0, width * clamp(songTime / songRef.duration, 0, 1), 3);
-      }
-      return;
-    }
+  function drawHud(playing) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    if (songRef || playing) {
-      if (!playing) {
-        ctx.font = '600 22px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.fillText(songRef?.title || '自由演奏', width / 2, 36);
-      }
-      if (songRef) {
-        ctx.font = '600 16px Oxanium, "Segoe UI", sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillStyle = 'rgba(255,255,255,0.74)';
-        ctx.fillText(`${formatTime(songTime)}  /  ${formatTime(songRef.duration)}`, width - 22, 36);
-        ctx.textAlign = 'center';
-      }
-      if (mode === 'rhythm' && songRef) {
-        ctx.font = '700 18px Oxanium, sans-serif';
-        ctx.fillStyle = theme.accent;
-        ctx.fillText(`${accuracy().toFixed(2)}%`, width / 2, 66);
-      }
-      if (mode === 'rhythm' && songRef && !playing && !result) {
-        ctx.font = '16px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.62)';
+
+    if (mode === 'rhythm' && songRef) {
+      ctx.font = '600 13px Oxanium, "Segoe UI", sans-serif';
+      ctx.fillStyle = PALETTE.muted;
+      ctx.fillText(`${accuracy().toFixed(2)}%`, width / 2, 86);
+      if (!playing && !result) {
+        ctx.font = '14px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.fillText('音游模式：跟着下落的音符弹奏', width / 2, hitY * 0.2);
       }
     }
@@ -596,41 +488,31 @@ export function createRenderer(canvas) {
       ctx.translate(width / 2, hitY * 0.58);
       ctx.scale(comboScale, comboScale);
       ctx.textAlign = 'center';
-      ctx.font = '800 68px Oxanium, sans-serif';
-      ctx.fillStyle = combo >= 20 ? '#ffe566' : '#ffffff';
-      ctx.shadowColor = theme.accent;
-      ctx.shadowBlur = 16;
+      ctx.font = '700 64px Oxanium, sans-serif';
+      ctx.fillStyle = combo >= 20 ? PALETTE.accentSoft : PALETTE.text;
       ctx.fillText(String(combo), 0, 0);
-      ctx.shadowBlur = 0;
-      ctx.font = '700 15px Oxanium, sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.fillText('COMBO', 0, 38);
+      ctx.font = '600 13px Oxanium, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText('COMBO', 0, 34);
       ctx.restore();
     }
 
     if (judge && judge.life > 0) {
       const progress = 1 - judge.life / judge.max;
       const alpha = progress < 0.12 ? progress / 0.12 : Math.max(0, 1 - (progress - 0.12) / 0.88);
-      const scale = 1.24 - 0.24 * Math.min(1, progress * 4);
+      const scale = 1.2 - 0.2 * Math.min(1, progress * 4);
       ctx.save();
       ctx.translate(width / 2, hitY * 0.45);
       ctx.scale(scale, scale);
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
-      ctx.font = '800 40px Oxanium, sans-serif';
+      ctx.font = '700 36px Oxanium, sans-serif';
       ctx.fillStyle = judge.color;
       ctx.fillText(judge.text, 0, 0);
       ctx.restore();
     }
 
     if (result) drawResult();
-
-    if (songRef && songRef.duration > 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fillRect(0, 0, width, 3);
-      ctx.fillStyle = theme.accent;
-      ctx.fillRect(0, 0, width * clamp(songTime / songRef.duration, 0, 1), 3);
-    }
   }
 
   function drawResult() {
@@ -641,47 +523,48 @@ export function createRenderer(canvas) {
     const y = hitY * 0.26;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(6,8,16,0.78)';
-    if (roundRect(ctx, x, y, cardW, cardH, 18)) {
+    ctx.fillStyle = 'rgba(10,12,16,0.82)';
+    if (roundRect(ctx, x, y, cardW, cardH, 16)) {
       ctx.fill();
-      ctx.strokeStyle = rgba(theme.accent, 0.45);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff';
-    ctx.font = '700 28px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '600 26px "Noto Sans SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(result.kind === 'rhythm' ? '判定完成' : '演奏完成', width / 2, y + 46);
     if (result.kind === 'rhythm') {
-      ctx.font = '800 44px Oxanium, sans-serif';
-      ctx.fillStyle = theme.accent;
+      ctx.font = '700 42px Oxanium, sans-serif';
+      ctx.fillStyle = PALETTE.accent;
       ctx.fillText(`${accuracy().toFixed(2)}%`, width / 2, y + 104);
-      ctx.font = '16px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.84)';
+      ctx.font = '14px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
       ctx.fillText(`分数 ${score}    最高连击 ${maxCombo}`, width / 2, y + 148);
       ctx.fillText(`PERFECT ${counts.perfect}   GREAT ${counts.great}   GOOD ${counts.good}   MISS ${counts.miss}`, width / 2, y + 184);
     } else if (songRef) {
-      ctx.font = '18px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '16px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
       ctx.fillText(songRef.title, width / 2, y + 92);
     }
     ctx.restore();
   }
 
   function attract(dt) {
-    if (particleLevel > 0 && Math.random() < dt * 0.45) {
+    if (particleLevel > 0 && Math.random() < dt * 0.35) {
       const key = layout.whites[(Math.random() * layout.whites.length) | 0];
       particles.puff({
         x: key.x + key.w / 2,
         y: hitY,
-        hex: noteColor('smoke', key.midi),
-        vel: 64
+        hex: smokeColor(key.midi),
+        vel: 60
       });
     }
   }
 
   function stepAndDraw(dt, now, songTime, playing) {
     if (!layout) resize();
-    energy *= Math.exp(-dt * 1.45);
+    energy *= Math.exp(-dt * 1.6);
     comboScale += (1 - comboScale) * Math.min(1, dt * 8);
     if (judge) {
       judge.life -= dt;
@@ -713,11 +596,11 @@ export function createRenderer(canvas) {
     if (liveNotes.length > 80) {
       liveNotes = liveNotes.filter((note) => note.end == null || now - note.end < lookAhead + 0.6);
     }
-    if (particleLevel > 0 && Math.random() < dt * (bgImage ? 2.5 : 6)) {
-      particles.ambient(Math.random() * width, Math.random() * hitY * 0.75, (Math.random() * 12) | 0);
+    if (particleLevel > 0 && Math.random() < dt * (bgImage ? 1.2 : 3.5)) {
+      particles.ambient(Math.random() * width, Math.random() * hitY * 0.75);
     }
     if (particleLevel > 0 && layout) {
-      const rate = dt * 6 * particleMul();
+      const rate = dt * 5 * particleMul();
       const seed = (midi, vel) => {
         if (Math.random() > rate) return;
         const key = layout.byMidi[clamp(midi, 21, 108)];
@@ -725,7 +608,7 @@ export function createRenderer(canvas) {
         particles.puff({
           x: key.x + key.w / 2 + (Math.random() - 0.5) * key.w * 0.3,
           y: hitY,
-          hex: noteColor('smoke', midi),
+          hex: smokeColor(midi),
           vel
         });
       };
@@ -739,8 +622,8 @@ export function createRenderer(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    drawBackground(now);
-    drawGrid(songTime, now);
+    drawBackground();
+    drawGrid(songTime);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, width, hitY);
@@ -756,16 +639,14 @@ export function createRenderer(canvas) {
       keyH,
       width,
       height,
-      theme,
       glow,
       showLabels,
-      energy,
       hover,
       dpr
     };
     drawKeyboard(ctx, { ...keyOpts, plate: keyboardPlate(keyOpts) });
-    drawHitLine(now);
-    drawHud(songTime, playing, now);
+    drawHitLine();
+    drawHud(playing);
   }
 
   function frame(ts) {
@@ -801,10 +682,6 @@ export function createRenderer(canvas) {
       dpr = 1;
       layoutFrame(1920, 1080);
     },
-    setBgPulse(value) {
-      bgPulse = !!value;
-      stillBg = null;
-    },
     suspend() {
       suspended = true;
       cancelAnimationFrame(raf);
@@ -836,20 +713,6 @@ export function createRenderer(canvas) {
       pixelBudget = 2560 * 1440;
       resize();
     },
-    setTheme(id) {
-      theme = getTheme(id);
-      wash = null;
-      stillBg = null;
-      particles.setPalette(smokeColors.length ? smokeColors : [theme.accent]);
-      document.documentElement.dataset.theme = theme.id;
-    },
-    setFlowColors(colors) {
-      flowColors = colors;
-    },
-    setSmokeColors(colors) {
-      smokeColors = colors;
-      particles.setPalette(colors.length ? colors : [theme.accent]);
-    },
     setBackground(image) {
       bgImage = image;
       bgKey = '';
@@ -873,9 +736,6 @@ export function createRenderer(canvas) {
     setBlur(value) {
       blur = clamp(value, 0, 18);
       bgKey = '';
-    },
-    setClean(value) {
-      clean = !!value;
     },
     setShowLabels(value) {
       showLabels = !!value;

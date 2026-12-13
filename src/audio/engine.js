@@ -110,6 +110,9 @@ export function createEngine() {
     isLoop: () => loop,
     getSong: () => song,
     getMode: () => mode,
+    getVoice: () => synth.getVoice(),
+    setVoice: (id) => synth.setVoice(id),
+    voices: synth.voices,
     isRecording: () => !!recording,
     async resume() {
       if (ctx.state !== 'running') await ctx.resume();
@@ -193,7 +196,7 @@ export function createEngine() {
       try {
         peerA = new RTCPeerConnection({ iceServers: [] });
         peerB = new RTCPeerConnection({ iceServers: [] });
-        peerA.createDataChannel('lumina-export');
+        peerA.createDataChannel('rivulet-piano-export');
         peerA.onicecandidate = (event) => {
           if (event.candidate) peerB.addIceCandidate(event.candidate).catch(() => {});
         };

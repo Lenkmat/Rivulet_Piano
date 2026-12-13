@@ -1,4 +1,4 @@
-export const SALAMANDER_NOTES = [
+export const GRID_NOTES = [
   ['A0', 21],
   ['C1', 24],
   ['Ds1', 27],
@@ -31,12 +31,69 @@ export const SALAMANDER_NOTES = [
   ['C8', 108]
 ];
 
+const KAWAI_NOTES = [
+  ['As0', 22], ['C1', 24], ['Ds1', 27], ['Fs1', 30], ['A1', 33],
+  ['C2', 36], ['Ds2', 39], ['Fs2', 42], ['A2', 45], ['C3', 48],
+  ['D3', 50], ['E3', 52], ['Fs3', 54], ['Gs3', 56], ['As3', 58],
+  ['C4', 60], ['D4', 62], ['E4', 64], ['Fs4', 66], ['Gs4', 68],
+  ['As4', 70], ['C5', 72], ['D5', 74], ['E5', 76], ['Fs5', 78],
+  ['Gs5', 80], ['As5', 82], ['B5', 83], ['C6', 84], ['Ds6', 87],
+  ['Fs6', 90], ['A6', 93], ['C7', 96], ['Ds7', 99], ['Fs7', 102],
+  ['A7', 105], ['C8', 108]
+];
+
+export const VOICES = {
+  salamander: {
+    id: 'salamander',
+    name: 'Salamander Grand',
+    model: 'Yamaha C5',
+    license: 'CC BY 3.0',
+    credit: 'Alexander Holm',
+    source: 'https://archive.org/details/SalamanderGrandPianoV3',
+    gain: 1,
+    notes: GRID_NOTES
+  },
+  kawai: {
+    id: 'kawai',
+    name: 'Kawai Grand',
+    model: 'VCSL',
+    license: 'CC0 1.0',
+    credit: 'Versilian Studios',
+    source: 'https://github.com/sgossner/VCSL',
+    gain: 2.0,
+    notes: KAWAI_NOTES
+  },
+  meta: {
+    id: 'meta',
+    name: 'Meta Upright',
+    model: '88-key upright',
+    license: 'CC0 1.0',
+    credit: 'Meta Open Sound',
+    source: 'https://github.com/facebookincubator/Meta-open-sound',
+    gain: 1.5,
+    notes: GRID_NOTES
+  },
+  ydp: {
+    id: 'ydp',
+    name: 'YDP Grand',
+    model: 'Yamaha Disklavier Pro',
+    license: 'CC BY 3.0',
+    credit: 'Zenph Studios / OLPC / FreePats',
+    source: 'https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html',
+    gain: 1.8,
+    notes: GRID_NOTES
+  }
+};
+
+export const DEFAULT_VOICE = 'salamander';
+
+let currentVoice = DEFAULT_VOICE;
 let library = null;
 let loading = null;
 
-function sampleUrl(name) {
+function sampleUrl(voiceId, name) {
   const base = import.meta.env.BASE_URL || '/';
-  return `${base}samples/salamander/${name}.ogg`;
+  return `${base}samples/${voiceId}/${name}.ogg`;
 }
 
 function damperTime(midi) {
@@ -59,11 +116,11 @@ function nearest(midi) {
   return library.get(bestMidi);
 }
 
-async function decodeLibrary(ctx) {
+async function decodeLibrary(ctx, voiceId) {
   const records = new Map();
-  await Promise.all(SALAMANDER_NOTES.map(async ([name, midi]) => {
-    const response = await fetch(sampleUrl(name));
-    if (!response.ok) throw new Error(`无法加载钢琴采样 ${name}`);
+  await Promise.all(VOICES[voiceId].notes.map(async ([name, midi]) => {
+    const response = await fetch(sampleUrl(voiceId, name));
+    if (!response.ok) throw new Error(`无法加载钢琴采样 ${voiceId}/${name}`);
     const audio = await ctx.decodeAudioData(await response.arrayBuffer());
     records.set(midi, { midi, buffer: audio });
   }));
@@ -72,15 +129,15 @@ async function decodeLibrary(ctx) {
 
 function loadLibrary(ctx) {
   if (library) return Promise.resolve(library);
-  if (!loading) {
-    loading = decodeLibrary(ctx).then((records) => {
-      library = records;
-      return records;
-    }).catch((error) => {
-      loading = null;
-      throw error;
-    });
-  }
+  if (loading) return loading;
+  const voiceId = currentVoice;
+  loading = decodeLibrary(ctx, voiceId).then((records) => {
+    if (voiceId === currentVoice) library = records;
+    return records;
+  }).catch((error) => {
+    if (voiceId === currentVoice) loading = null;
+    throw error;
+  });
   return loading;
 }
 
@@ -183,11 +240,28 @@ export function createSynth(ctx) {
     scheduled.delete(voice);
   }
 
+  function stopScheduledVoices() {
+    for (const voice of scheduled) releaseVoice(voice);
+    scheduled.clear();
+  }
+
+  function stopLiveVoices() {
+    pendingLive.clear();
+    for (const voice of live.values()) releaseVoice(voice);
+    live.clear();
+  }
+
+  function stopAllVoices() {
+    stopScheduledVoices();
+    stopLiveVoices();
+  }
+
   function spawn(midi, velocity, when, duration, gainScale) {
     if (!library) return null;
     const amount = Math.max(0.04, Math.min(1, (velocity / 127) * gainScale));
     const record = nearest(midi);
-    const level = Math.max(0.0002, 0.42 * Math.pow(amount, 1.2));
+    const voiceGain = VOICES[currentVoice]?.gain ?? 1;
+    const level = Math.max(0.0002, 0.42 * Math.pow(amount, 1.2) * voiceGain);
     const startAt = Math.max(when, ctx.currentTime);
     const releaseAt = startAt + Math.max(0.05, duration);
     const damper = damperTime(midi);
@@ -240,12 +314,24 @@ export function createSynth(ctx) {
     return loadLibrary(ctx).then(() => flushPending());
   }
 
+  function setVoice(id) {
+    if (!VOICES[id] || id === currentVoice) return Promise.resolve();
+    currentVoice = id;
+    library = null;
+    loading = null;
+    stopAllVoices();
+    return loadLibrary(ctx);
+  }
+
   whenReady().catch((error) => console.warn(error));
 
   return {
     master,
     whenReady,
     isReady: () => !!library,
+    voices: VOICES,
+    getVoice: () => currentVoice,
+    setVoice,
     noteOn(midi, velocity) {
       try {
         if (!library) {
@@ -275,18 +361,10 @@ export function createSynth(ctx) {
         console.warn(error);
       }
     },
-    stopScheduled() {
-      for (const voice of scheduled) releaseVoice(voice);
-      scheduled.clear();
-    },
-    stopLive() {
-      pendingLive.clear();
-      for (const voice of live.values()) releaseVoice(voice);
-      live.clear();
-    },
+    stopScheduled: stopScheduledVoices,
+    stopLive: stopLiveVoices,
     stopAll() {
-      this.stopScheduled();
-      this.stopLive();
+      stopAllVoices();
     }
   };
 }

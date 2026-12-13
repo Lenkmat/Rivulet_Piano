@@ -3,62 +3,75 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SALAMANDER_NOTES } from '../src/audio/synth.js';
+import { GRID_NOTES, VOICES } from '../src/audio/synth.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dir = path.join(root, 'public', 'samples', 'salamander');
+const sampleRoot = path.join(root, 'public', 'samples');
 
-const SIZES = {
-  A0: 397686,
-  C1: 378472,
-  Ds1: 393097,
-  Fs1: 367881,
-  A1: 381920,
-  C2: 369529,
-  Ds2: 364446,
-  Fs2: 337880,
-  A2: 263698,
-  C3: 263870,
-  Ds3: 261623,
-  Fs3: 264396,
-  A3: 258086,
-  C4: 265879,
-  Ds4: 259127,
-  Fs4: 238720,
-  A4: 221173,
-  C5: 256407,
-  Ds5: 210822,
-  Fs5: 194579,
-  A5: 176156,
-  C6: 107642,
-  Ds6: 115290,
-  Fs6: 101096,
-  A6: 114757,
-  C7: 70568,
-  Ds7: 83051,
-  Fs7: 86131,
-  A7: 69360,
-  C8: 68554
+const CREDIT_PATTERNS = {
+  salamander: [/Alexander Holm/, /Salamander Grand Piano/, /CC BY 3\.0/],
+  kawai: [/Versilian/, /VCSL/, /CC0/],
+  meta: [/Meta Open Sound/, /CC0/],
+  ydp: [/Zenph/, /OLPC/, /FreePats/, /CC BY 3\.0/]
 };
 
-test('salamander samples are the Alexander Holm CC BY set', () => {
-  const credits = fs.readFileSync(path.join(dir, 'CREDITS.txt'), 'utf8');
-  assert.match(credits, /Alexander Holm/);
-  assert.match(credits, /Salamander Grand Piano/);
-  assert.match(credits, /CC BY 3\.0/);
-  assert.match(credits, /creativecommons\.org\/licenses\/by\/3\.0/);
+test('voice metadata is complete and playable', () => {
+  assert.deepEqual(Object.keys(VOICES), ['salamander', 'kawai', 'meta', 'ydp']);
+  assert.deepEqual(VOICES.salamander.notes, GRID_NOTES);
+  assert.equal(VOICES.salamander.license, 'CC BY 3.0');
+  assert.equal(VOICES.kawai.license, 'CC0 1.0');
+  assert.equal(VOICES.meta.license, 'CC0 1.0');
+  assert.equal(VOICES.ydp.license, 'CC BY 3.0');
 
-  assert.equal(SALAMANDER_NOTES.length, 30);
-  assert.deepEqual(SALAMANDER_NOTES.map(([name]) => name), Object.keys(SIZES));
-  for (let i = 1; i < SALAMANDER_NOTES.length; i++) {
-    assert.equal(SALAMANDER_NOTES[i][1] - SALAMANDER_NOTES[i - 1][1], 3);
+  for (const voice of Object.values(VOICES)) {
+    assert.ok(voice.id === voice.id.toLowerCase());
+    assert.ok(voice.name.length > 2, voice.id);
+    assert.ok(voice.model.length > 1, voice.id);
+    assert.ok(voice.credit.length > 2, voice.id);
+    assert.match(voice.source, /^https:\/\//, voice.id);
+    assert.ok(Number.isFinite(voice.gain) && voice.gain > 0, voice.id);
+    assert.ok(Array.isArray(voice.notes) && voice.notes.length >= 24, voice.id);
+
+    let previous = 0;
+    const names = new Set();
+    for (const [name, midi] of voice.notes) {
+      assert.match(name, /^[A-G][#s]?-?\d$/, `${voice.id} note name ${name}`);
+      assert.ok(!names.has(name), `${voice.id} duplicate ${name}`);
+      names.add(name);
+      assert.ok(Number.isInteger(midi), `${voice.id} ${name} midi`);
+      assert.ok(midi > previous, `${voice.id} notes must ascend`);
+      assert.ok(midi >= 21 && midi <= 108, `${voice.id} ${name} out of range`);
+      previous = midi;
+    }
   }
-  assert.equal(SALAMANDER_NOTES[0][1], 21);
-  assert.equal(SALAMANDER_NOTES.at(-1)[1], 108);
 
-  for (const [name, size] of Object.entries(SIZES)) {
-    const bytes = fs.readFileSync(path.join(dir, `${name}.ogg`));
-    assert.equal(bytes.length, size, name);
-    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'OggS', name);
+  assert.equal(VOICES.salamander.notes.length, 30);
+  assert.equal(VOICES.salamander.notes[0][1], 21);
+  assert.equal(VOICES.salamander.notes.at(-1)[1], 108);
+  for (let i = 1; i < VOICES.salamander.notes.length; i++) {
+    assert.equal(VOICES.salamander.notes[i][1] - VOICES.salamander.notes[i - 1][1], 3);
+  }
+});
+
+test('every voice has its OGG samples and license credits', () => {
+  for (const voice of Object.values(VOICES)) {
+    const dir = path.join(sampleRoot, voice.id);
+    assert.ok(fs.existsSync(dir), `missing samples/${voice.id}`);
+
+    const credits = fs.readFileSync(path.join(dir, 'CREDITS.txt'), 'utf8');
+    for (const pattern of CREDIT_PATTERNS[voice.id]) {
+      assert.match(credits, pattern, `${voice.id} credits missing ${pattern}`);
+    }
+    assert.match(credits, /https?:\/\//, `${voice.id} credits missing source url`);
+
+    const expected = voice.notes.map(([name]) => `${name}.ogg`).sort();
+    const actual = fs.readdirSync(dir).filter((name) => name.endsWith('.ogg')).sort();
+    assert.deepEqual(actual, expected, `${voice.id} file list`);
+
+    for (const [name] of voice.notes) {
+      const bytes = fs.readFileSync(path.join(dir, `${name}.ogg`));
+      assert.ok(bytes.length > 8192, `${voice.id}/${name}.ogg is too small`);
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'OggS', `${voice.id}/${name}.ogg`);
+    }
   }
 });

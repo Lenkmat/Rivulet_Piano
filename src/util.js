@@ -64,5 +64,5 @@ export function downloadBlob(blob, filename) {
 }
 
 export function safeName(name) {
-  return (name || 'lumina').replace(/[\\/:*?"<>|]/g, '_').slice(0, 48);
+  return (name || 'rivulet-piano').replace(/[\\/:*?"<>|]/g, '_').slice(0, 48);
 }

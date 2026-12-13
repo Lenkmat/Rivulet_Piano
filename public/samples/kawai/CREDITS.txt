@@ -1,0 +1,12 @@
+Kawai Grand Piano
+Recorded by Versilian Studios for the Versilian Community Sample Library (VCSL).
+
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source: https://github.com/sgossner/VCSL
+Path: Chordophones/Zithers/Grand Piano, Kawai/Sustains
+
+This folder contains 37 Ogg Vorbis samples derived from the v3 velocity layer,
+covering A#0 to C8. The samples were trimmed to about 9 seconds, faded out,
+resampled to 44.1 kHz, and encoded as Ogg Vorbis for web playback.

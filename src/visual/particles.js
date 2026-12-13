@@ -1,7 +1,7 @@
-import { rgba } from '../util.js';
+import { PALETTE } from './palette.js';
 
-const LEVEL = [0.42, 0.78, 1.15, 1.8];
-const CAP = 2800;
+const LEVEL = [0, 0.35, 0.7, 1.0];
+const CAP = 1400;
 
 function makeSprite(hex, hot) {
   const size = 64;
@@ -11,15 +11,14 @@ function makeSprite(hex, hot) {
   const radius = size / 2;
   const glow = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
   if (hot) {
-    glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-    glow.addColorStop(0.16, rgba(hex, 0.9));
-    glow.addColorStop(0.42, rgba(hex, 0.28));
-    glow.addColorStop(1, rgba(hex, 0));
+    glow.addColorStop(0, 'rgba(255,255,255,0.7)');
+    glow.addColorStop(0.2, `${hex}bb`);
+    glow.addColorStop(0.55, `${hex}33`);
+    glow.addColorStop(1, `${hex}00`);
   } else {
-    glow.addColorStop(0, rgba(hex, 0.88));
-    glow.addColorStop(0.3, rgba(hex, 0.42));
-    glow.addColorStop(0.66, rgba(hex, 0.12));
-    glow.addColorStop(1, rgba(hex, 0));
+    glow.addColorStop(0, `${hex}99`);
+    glow.addColorStop(0.4, `${hex}33`);
+    glow.addColorStop(1, `${hex}00`);
   }
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
@@ -28,25 +27,25 @@ function makeSprite(hex, hot) {
 
 function fadeOf(alpha) {
   const age = 1 - alpha;
-  const appear = Math.min(1, age / 0.08);
-  return appear * Math.pow(alpha, 1.45);
+  const appear = Math.min(1, age / 0.1);
+  return appear * Math.pow(alpha, 1.5);
 }
 
 export function createParticles() {
-  let palette = ['#ffffff'];
+  let palette = [PALETTE.accent, PALETTE.accentSoft, PALETTE.warm];
   const sprites = new Map();
   const alive = [];
   const pool = [];
 
   function setPalette(colors) {
-    palette = colors.length ? colors : ['#ffffff'];
+    palette = colors.length ? colors : [PALETTE.accent];
   }
 
   function spriteFor(hex, hot) {
     const key = `${hot ? 'h' : 's'}${hex}`;
     let sprite = sprites.get(key);
     if (sprite) return sprite;
-    if (sprites.size > 48) sprites.clear();
+    if (sprites.size > 24) sprites.clear();
     sprite = makeSprite(hex, hot);
     sprites.set(key, sprite);
     return sprite;
@@ -69,54 +68,56 @@ export function createParticles() {
   }
 
   function emit({ x, y, hex, velocity = 0.6, scale = 1, flash = false }) {
-    const color = hex || palette[0] || '#ffffff';
-    const wisps = Math.max(2, Math.round((4 + velocity * 3) * scale));
+    const color = hex || palette[0] || PALETTE.accent;
+
+    const wisps = Math.max(1, Math.round((2 + velocity * 1.4) * scale));
     for (let i = 0; i < wisps; i++) {
-      const lean = (Math.random() - 0.5) * 1.8;
-      const speed = 14 + Math.random() * 24;
       spawn({
         type: 'ink',
-        x: x + (Math.random() - 0.5) * 54,
-        y: y - Math.random() * 16,
-        vx: Math.sin(lean) * speed * 0.55,
-        vy: -speed * (0.1 + Math.random() * 0.16),
-        life: 0.62 + Math.random() * 0.4,
+        x: x + (Math.random() - 0.5) * 34,
+        y: y - Math.random() * 12,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -6 - Math.random() * 12,
+        life: 0.5 + Math.random() * 0.35,
         hex: color,
-        size: 18 + Math.random() * 16,
-        grow: 36 + Math.random() * 24,
-        jitter: 110 + Math.random() * 80,
-        spin: (Math.random() < 0.5 ? -1 : 1) * (6.5 + Math.random() * 4),
+        size: 10 + Math.random() * 10,
+        grow: 14 + Math.random() * 12,
+        jitter: 36 + Math.random() * 28,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 2),
         phase: Math.random() * Math.PI * 2
       });
     }
-    const motes = Math.max(3, Math.round((7 + velocity * 6) * scale));
+
+    const motes = Math.max(2, Math.round((5 + velocity * 4) * scale));
     for (let i = 0; i < motes; i++) {
-      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.05;
-      const speed = 90 + Math.random() * 130 * (0.75 + velocity * 0.4);
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.95;
+      const speed = 50 + Math.random() * 90 * (0.7 + velocity * 0.4);
       spawn({
         type: 'mote',
-        x: x + (Math.random() - 0.5) * 28,
-        y: y - Math.random() * 6,
-        vx: Math.cos(angle) * speed * 0.42,
+        x: x + (Math.random() - 0.5) * 20,
+        y: y - Math.random() * 5,
+        vx: Math.cos(angle) * speed * 0.36,
         vy: Math.sin(angle) * speed,
-        life: 0.68 + Math.random() * 0.42,
+        life: 0.5 + Math.random() * 0.35,
         hex: color,
-        size: 1.6 + Math.random() * 1.8,
-        jitter: 90 + Math.random() * 70,
-        spin: (Math.random() < 0.5 ? -1 : 1) * (7 + Math.random() * 5),
-        phase: Math.random() * Math.PI * 2
+        size: 1.1 + Math.random() * 1.2,
+        jitter: 48 + Math.random() * 42,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 3),
+        phase: Math.random() * Math.PI * 2,
+        dim: 0.75
       });
     }
+
     if (flash) {
       spawn({
         type: 'flash',
         x,
         y: y - 2,
         vx: 0,
-        vy: -12,
-        life: 0.16,
+        vy: -8,
+        life: 0.14,
         hex: color,
-        size: 10 + velocity * 6
+        size: 7 + velocity * 4
       });
     }
   }
@@ -128,83 +129,64 @@ export function createParticles() {
       y,
       hex: hex || palette[ci % palette.length],
       velocity,
-      scale: level * (big ? 1.28 : 1),
+      scale: level * (big ? 1.18 : 1),
       flash: true
     });
   }
 
   function puff({ x, y, hex, vel = 70 }) {
     const velocity = Math.max(0.25, Math.min(1, vel / 127));
-    emit({ x, y, hex, velocity, scale: 0.58, flash: false });
+    emit({ x, y, hex, velocity, scale: 0.55, flash: false });
   }
 
   function miss({ x, y }) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 6; i++) {
       spawn({
         type: 'spark',
         x,
         y,
-        vx: (Math.random() - 0.5) * 220,
-        vy: 30 + Math.random() * 220,
-        life: 0.22 + Math.random() * 0.22,
-        hex: '#ff5d7a',
-        size: 1.3
+        vx: (Math.random() - 0.5) * 160,
+        vy: 20 + Math.random() * 150,
+        life: 0.18 + Math.random() * 0.18,
+        hex: PALETTE.coral,
+        size: 1
       });
     }
   }
 
-  function ambient(x, y, ci) {
-    const hex = palette[ci % palette.length] || palette[0];
-    if (Math.random() < 0.62) {
-      spawn({
-        type: 'mote',
-        x,
-        y,
-        vx: (Math.random() - 0.5) * 18,
-        vy: -8 - Math.random() * 14,
-        life: 0.7 + Math.random() * 0.5,
-        hex,
-        size: 1.1 + Math.random() * 0.8,
-        jitter: 36,
-        spin: (Math.random() < 0.5 ? -1 : 1) * 3,
-        phase: Math.random() * Math.PI * 2,
-        dim: 0.45
-      });
-      return;
-    }
+  function ambient(x, y) {
     spawn({
-      type: 'ink',
+      type: 'mote',
       x,
       y,
-      vx: (Math.random() - 0.5) * 8,
-      vy: -6 - Math.random() * 10,
-      life: 0.7 + Math.random() * 0.45,
-      hex,
-      size: 12 + Math.random() * 10,
-      grow: 16,
-      jitter: 48,
-      spin: (Math.random() < 0.5 ? -1 : 1) * 2.4,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -5 - Math.random() * 10,
+      life: 0.6 + Math.random() * 0.4,
+      hex: palette[(Math.random() * palette.length) | 0],
+      size: 0.8 + Math.random() * 0.6,
+      jitter: 20,
+      spin: (Math.random() < 0.5 ? -1 : 1) * 2,
       phase: Math.random() * Math.PI * 2,
-      dim: 0.4
+      dim: 0.32
     });
   }
 
   function drift(particle, dt, curl, rise, drag) {
     particle.phase += dt * (particle.spin || 3);
     particle.vx += Math.cos(particle.phase) * curl * dt;
-    particle.vy += Math.sin(particle.phase * 1.37) * curl * 0.72 * dt;
-    const kick = particle.jitter || 40;
+    particle.vy += Math.sin(particle.phase * 1.37) * curl * 0.7 * dt;
+    const kick = particle.jitter || 30;
     particle.vx += (Math.random() - 0.5) * kick * dt;
     particle.vy += (Math.random() - 0.5) * kick * dt;
     particle.vy -= rise * dt;
-    const pull = particle.type === 'ink' ? 0.08 : 0.04;
-    const lift = particle.type === 'ink' ? 6 : 78;
+    const pull = particle.type === 'ink' ? 0.1 : 0.05;
+    const lift = particle.type === 'ink' ? 4 : 0;
     particle.vx -= (particle.x - particle.ox) * pull * dt;
     particle.vy -= (particle.y - (particle.oy - lift)) * pull * dt;
     const damp = Math.exp(-dt * drag);
     particle.vx *= damp;
     particle.vy *= damp;
-    particle.oy -= (particle.type === 'ink' ? 4 : 34) * dt;
+    particle.oy -= (particle.type === 'ink' ? 2 : 16) * dt;
   }
 
   function update(dt) {
@@ -218,15 +200,15 @@ export function createParticles() {
         continue;
       }
       if (particle.type === 'spark') {
-        particle.vy += 360 * dt;
-        particle.vx *= Math.exp(-dt * 1.3);
+        particle.vy += 300 * dt;
+        particle.vx *= Math.exp(-dt * 1.4);
       } else if (particle.type === 'ink') {
-        drift(particle, dt, 120, 6, 1.05);
-        particle.size = Math.min(46, particle.size + (particle.grow || 0) * dt);
+        drift(particle, dt, 60, 4, 1.2);
+        particle.size = Math.min(30, particle.size + (particle.grow || 0) * dt);
       } else if (particle.type === 'mote') {
-        drift(particle, dt, 55, 70, 0.32);
+        drift(particle, dt, 28, 46, 0.4);
       } else if (particle.type === 'flash') {
-        particle.size += 70 * dt;
+        particle.size += 40 * dt;
         particle.y += particle.vy * dt;
         continue;
       }
@@ -236,7 +218,7 @@ export function createParticles() {
   }
 
   function colorOf(particle) {
-    return particle.hex || palette[0] || '#ffffff';
+    return particle.hex || palette[0] || PALETTE.accent;
   }
 
   function draw(ctx) {
@@ -249,28 +231,24 @@ export function createParticles() {
       if (fade <= 0.01) continue;
       const color = colorOf(particle);
       if (particle.type === 'spark') {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(1, alpha * 1.35);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.min(0.8, alpha * 1.1);
         ctx.strokeStyle = color;
         ctx.lineWidth = particle.size;
         ctx.beginPath();
         ctx.moveTo(particle.x, particle.y);
-        ctx.lineTo(particle.x - particle.vx * 0.028, particle.y - particle.vy * 0.028);
+        ctx.lineTo(particle.x - particle.vx * 0.02, particle.y - particle.vy * 0.02);
         ctx.stroke();
       } else if (particle.type === 'ink') {
         const sprite = spriteFor(color, false);
-        const size = particle.size * (0.85 + (1 - alpha) * 0.3);
+        const size = particle.size * (0.85 + (1 - alpha) * 0.25);
         ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = Math.min(0.32, fade * 0.38);
+        ctx.globalAlpha = Math.min(0.16, fade * 0.18);
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.2, fade * 0.24);
-        const glow = size * 0.7;
-        ctx.drawImage(sprite, particle.x - glow, particle.y - glow, glow * 2, glow * 2);
       } else if (particle.type === 'flash') {
         const sprite = spriteFor(color, false);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.28, fade * 0.32);
+        ctx.globalAlpha = Math.min(0.16, fade * 0.18);
         const size = particle.size;
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
       }
@@ -283,18 +261,14 @@ export function createParticles() {
       if (fade <= 0.01) continue;
       const color = colorOf(particle);
       const sprite = spriteFor(color, true);
-      const core = Math.max(1.7, particle.size * 0.85);
-      const halo = core * 2.2;
-      ctx.globalAlpha = Math.min(1, fade);
+      const core = Math.max(1, particle.size * 0.7);
+      const halo = core * 2;
+      ctx.globalAlpha = Math.min(0.7, fade);
       ctx.drawImage(sprite, particle.x - halo, particle.y - halo, halo * 2, halo * 2);
-      ctx.globalAlpha = Math.min(1, fade * 1.15);
+      ctx.globalAlpha = Math.min(0.8, fade);
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(particle.x, particle.y, core, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, core * 0.42, 0, Math.PI * 2);
+      ctx.arc(particle.x, particle.y, core * 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

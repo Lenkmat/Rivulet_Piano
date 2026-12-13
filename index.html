@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>LUMINA 流光钢琴</title>
+  <meta name="theme-color" content="#1456F0" />
+  <meta name="description" content="Rivulet Piano：在浏览器里演奏和观看的 MIDI 视觉钢琴。支持电钢琴、MIDI 导入、瀑布流、粒子与视频导出。" />
+  <title>Rivulet Piano</title>
   <link rel="stylesheet" href="/fonts/fonts.css" />
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -12,23 +14,88 @@
 </head>
 <body>
   <canvas id="stage"></canvas>
-  <div id="welcome">
-    <p class="welcome-title">流光钢琴</p>
-    <p class="welcome-sub">开源让世界更美好</p>
-  </div>
-  <button id="btn-open" type="button" title="打开菜单">菜单</button>
-  <aside id="panel">
-    <header class="brand">
-      <div class="logo-mark">L</div>
-      <div>
-        <h1>LUMINA</h1>
-        <p>流光钢琴</p>
+
+  <header id="topbar">
+    <div class="top-brand">
+      <div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="brand-text">
+        <h1>Rivulet Piano</h1>
+        <p id="song-meta">未载入曲目</p>
       </div>
-      <button id="btn-collapse" type="button">收起</button>
+    </div>
+
+    <div class="transport">
+      <button id="btn-play" class="icon-btn play-btn" type="button" aria-label="播放" data-state="play">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <button id="btn-stop" class="icon-btn" type="button" aria-label="停止">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+      <span id="time-current" class="time">0:00</span>
+      <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="播放进度" />
+      <span id="time-total" class="time">0:00</span>
+    </div>
+
+    <div class="top-actions">
+      <div class="volume">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h3l5 4V5L7 9H4zm11.5-1.4a6 6 0 0 1 0 8.8l1.4 1.4a8 8 0 0 0 0-11.6z"/></svg>
+        <input id="volume" type="range" min="0" max="100" value="82" aria-label="音量" />
+        <span id="volume-label">82%</span>
+      </div>
+      <button id="btn-settings" class="icon-btn" type="button" aria-label="设置" aria-expanded="false">
+        <svg class="stroke-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+          <circle cx="9" cy="7" r="2.2"/>
+          <circle cx="15" cy="12" r="2.2"/>
+          <circle cx="8" cy="17" r="2.2"/>
+        </svg>
+      </button>
+      <button id="btn-full" class="icon-btn" type="button" aria-label="全屏">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v2H7v3H5V5zm9 0h5v5h-2V7h-3V5zM5 14h2v3h3v2H5v-5zm12 0h2v5h-5v-2h3v-3z"/></svg>
+      </button>
+      <button id="btn-collapse" class="icon-btn" type="button" aria-label="隐藏界面">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="welcome">
+    <p class="welcome-title">Rivulet Piano</p>
+    <p class="welcome-sub">在浏览器里演奏与观看的钢琴视觉现场</p>
+    <div class="welcome-actions">
+      <button id="btn-welcome-demo" class="primary" type="button">播放演示曲</button>
+      <button id="btn-welcome-midi" type="button">导入 MIDI</button>
+    </div>
+  </div>
+
+  <button id="btn-open" type="button" aria-label="显示界面">显示界面</button>
+
+  <aside id="panel" aria-label="设置">
+    <header class="panel-head">
+      <div>
+        <h2>设置</h2>
+        <p>音色、演奏与画面</p>
+      </div>
+      <button id="btn-panel-close" class="icon-btn" type="button" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
     </header>
 
     <section class="sec">
-      <h2>电钢琴</h2>
+      <h3>音色</h3>
+      <label class="lbl" for="voice">钢琴音源</label>
+      <select id="voice">
+        <option value="salamander">Salamander Grand · Yamaha C5</option>
+        <option value="kawai">Kawai Grand · VCSL</option>
+        <option value="meta">Meta Upright · 立式</option>
+        <option value="ydp">YDP Grand · Disklavier</option>
+      </select>
+      <p id="voice-meta" class="hint">Alexander Holm · CC BY 3.0</p>
+    </section>
+
+    <section class="sec">
+      <h3>电钢琴</h3>
       <p class="hint">用 USB 连接电钢琴，浏览器弹出权限时选择允许。请使用 Chrome 或 Edge。</p>
       <label class="lbl" for="midi-select">输入设备</label>
       <div class="row">
@@ -40,29 +107,22 @@
     </section>
 
     <section class="sec">
-      <h2>曲目</h2>
+      <h3>曲目</h3>
       <div class="row">
         <button id="btn-midi" type="button">导入 MIDI</button>
         <button id="btn-demo" type="button">演示曲</button>
         <button id="btn-song-clear" type="button">清除</button>
       </div>
-      <p id="song-meta" class="status">还没有曲目</p>
-      <div class="row transport">
-        <button id="btn-play" class="primary" type="button">播放</button>
-        <button id="btn-stop" type="button">停止</button>
-      </div>
-      <input id="seek" type="range" min="0" max="1" step="0.01" value="0" />
-      <div class="split"><span id="time-label">0:00 / 0:00</span><label class="chk inline"><input id="chk-loop" type="checkbox" /> 循环</label></div>
+      <p id="song-detail" class="status">还没有曲目</p>
+      <label class="chk"><input id="chk-loop" type="checkbox" /> 循环</label>
       <label class="lbl"><span>播放速度</span><span id="speed-label">1.00×</span></label>
       <input id="speed" type="range" min="50" max="150" step="1" value="100" />
-      <label class="lbl"><span>曲目音量</span><span id="volume-label">82%</span></label>
-      <input id="volume" type="range" min="0" max="100" value="82" />
       <label class="chk"><input id="chk-guide" type="checkbox" checked /> 音游模式播放提示音</label>
       <label class="chk"><input id="chk-drums" type="checkbox" /> 包含打击乐通道</label>
     </section>
 
     <section class="sec">
-      <h2>模式</h2>
+      <h3>模式</h3>
       <div class="seg" id="mode-seg">
         <button type="button" data-mode="free" class="active">自由演奏</button>
         <button type="button" data-mode="auto">自动演奏</button>
@@ -72,7 +132,7 @@
     </section>
 
     <section class="sec">
-      <h2>录音</h2>
+      <h3>录音</h3>
       <div class="row">
         <button id="btn-rec" type="button">录制演奏</button>
         <button id="btn-export-midi" type="button">导出 MIDI</button>
@@ -86,7 +146,7 @@
     </section>
 
     <section class="sec">
-      <h2>画面</h2>
+      <h3>画面</h3>
       <div class="row">
         <button id="btn-bg" type="button">导入背景</button>
         <button id="btn-bg-clear" type="button">清除</button>
@@ -95,42 +155,23 @@
       <input id="darkness" type="range" min="0" max="80" value="42" />
       <label class="lbl"><span>背景模糊</span><span id="blur-label">0</span></label>
       <input id="blur" type="range" min="0" max="16" value="0" />
-      <label class="lbl"><span>键盘位置</span><span id="lift-label">32</span></label>
-      <input id="lift" type="range" min="0" max="160" value="32" />
-      <label class="lbl" for="theme">主题</label>
-      <select id="theme">
-        <option value="neon">霓虹音游</option>
-        <option value="aurora">极光</option>
-        <option value="cyber">赛博网格</option>
-        <option value="concert">暖金演奏</option>
-      </select>
+      <label class="lbl"><span>键盘位置上移</span><span id="lift-label">0</span></label>
+      <input id="lift" type="range" min="0" max="160" value="0" />
       <label class="lbl" for="particle">粒子</label>
       <select id="particle">
-        <option value="0">柔和</option>
-        <option value="1">标准</option>
-        <option value="2">华丽</option>
-        <option value="3">极致</option>
+        <option value="0">关闭</option>
+        <option value="1" selected>轻柔</option>
+        <option value="2">标准</option>
+        <option value="3">丰富</option>
       </select>
-      <div class="palette-head">
-        <span>瀑布流</span>
-        <button id="flow-theme" type="button" class="text-btn">跟随主题</button>
-      </div>
-      <div id="flow-swatches" class="swatches"></div>
-      <div class="palette-head">
-        <span>烟雾粒子</span>
-        <button id="smoke-theme" type="button" class="text-btn">跟随主题</button>
-      </div>
-      <div id="smoke-swatches" class="swatches"></div>
       <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
       <input id="flow" type="range" min="0" max="100" value="78" />
       <label class="chk"><input id="chk-labels" type="checkbox" checked /> 显示音名</label>
       <label class="chk"><input id="chk-grid" type="checkbox" checked /> 背景线</label>
-      <label class="chk"><input id="chk-bg-pulse" type="checkbox" /> 背景光跟随音乐</label>
-      <label class="chk"><input id="chk-clean" type="checkbox" /> 纯净画面（导出时不画文字）</label>
     </section>
 
     <section class="sec">
-      <h2>视频</h2>
+      <h3>视频</h3>
       <label class="lbl" for="export-fps">导出帧数</label>
       <select id="export-fps">
         <option value="60">60 帧</option>
@@ -141,16 +182,20 @@
         <button id="btn-video" type="button">录制画面</button>
         <button id="btn-export-video" type="button">导出整曲视频</button>
       </div>
-      <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。完成后自动弹出下载；如果页面被关掉，重新打开还能再保存一次。</p>
-      <button id="btn-full" type="button" class="wide">全屏</button>
+      <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
     </section>
 
     <section class="sec help">
-      <h2>快捷键</h2>
+      <h3>快捷键</h3>
       <p>空格 播放 / 暂停 · Esc 停止 · 1 2 3 切换模式</p>
       <p>R 录制 MIDI · V 录制画面 · Z X 升降八度</p>
       <p>按住 Shift 时电脑键盘力度更轻。鼠标也可以直接点琴键。</p>
-      <p>琴声：<a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer">Salamander Grand Piano</a>，Alexander Holm 录制，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>。</p>
+      <h3>音源与字体</h3>
+      <p>Salamander Grand Piano：Alexander Holm，CC BY 3.0。</p>
+      <p>Kawai Grand：Versilian Studios VCSL，CC0 1.0。</p>
+      <p>Meta Upright：Meta Open Sound，CC0 1.0。</p>
+      <p>YDP Grand：Zenph / OLPC / FreePats，CC BY 3.0。</p>
+      <p>字体：Noto Sans SC 与 Oxanium，SIL OFL 1.1。</p>
     </section>
   </aside>
 

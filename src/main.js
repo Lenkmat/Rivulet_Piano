@@ -10,15 +10,10 @@ import { encodeMidi } from './midi/write.js';
 import { downloadBlob, formatBytes, formatTime, safeName } from './util.js';
 import { createRenderer } from './visual/renderer.js';
 
-const STORE = 'lumina-settings-v1';
-const PRESET_COLORS = [
-  '#3dfff2', '#4cc9f0', '#5b8cff', '#7b6cff',
-  '#c77dff', '#f72585', '#ff5d8f', '#ff8a3d',
-  '#ffe566', '#b6f25c', '#2ee6a6', '#ffffff'
-];
+const STORE = 'rivulet-piano-settings-v2';
 const defaults = {
-  theme: 'neon',
-  particle: 2,
+  voice: 'salamander',
+  particle: 1,
   flow: 78,
   volume: 82,
   speed: 100,
@@ -26,20 +21,17 @@ const defaults = {
   liveSound: true,
   darkness: 42,
   blur: 0,
-  keyLift: 32,
-  clean: false,
+  keyLift: 0,
   labels: true,
   grid: true,
-  bgPulse: false,
   exportFps: 60,
   exportAudio: true,
-  flowColors: [],
-  smokeColors: [],
   mode: 'free',
   loop: false,
   drums: false,
   octave: 0
 };
+
 
 const settings = { ...defaults, ...loadSettings() };
 const $ = (id) => document.getElementById(id);
@@ -58,8 +50,10 @@ const els = {
   video: $('btn-video'),
   exportVideo: $('btn-export-video'),
   seek: $('seek'),
-  time: $('time-label'),
+  timeCurrent: $('time-current'),
+  timeTotal: $('time-total'),
   meta: $('song-meta'),
+  songDetail: $('song-detail'),
   midi: $('midi-select'),
   midiStatus: $('midi-status'),
   live: $('chk-live'),
@@ -68,10 +62,8 @@ const els = {
   drums: $('chk-drums'),
   labels: $('chk-labels'),
   grid: $('chk-grid'),
-  bgPulse: $('chk-bg-pulse'),
   exportFps: $('export-fps'),
   exportAudio: $('chk-export-audio'),
-  clean: $('chk-clean'),
   speed: $('speed'),
   speedLabel: $('speed-label'),
   volume: $('volume'),
@@ -84,12 +76,13 @@ const els = {
   blurLabel: $('blur-label'),
   lift: $('lift'),
   liftLabel: $('lift-label'),
-  theme: $('theme'),
   particle: $('particle'),
-  flowSwatches: $('flow-swatches'),
-  smokeSwatches: $('smoke-swatches'),
-  flowTheme: $('flow-theme'),
-  smokeTheme: $('smoke-theme'),
+  voice: $('voice'),
+  voiceMeta: $('voice-meta'),
+  settings: $('btn-settings'),
+  panelClose: $('btn-panel-close'),
+  welcomeDemo: $('btn-welcome-demo'),
+  welcomeMidi: $('btn-welcome-midi'),
   octave: $('octave-label'),
   toast: $('toast'),
   badge: $('rec-badge'),
@@ -140,6 +133,7 @@ engine.on('ended', () => {
 
 applySettings();
 bindControls();
+$('panel').inert = true;
 renderer.start();
 refreshMidi();
 window.addEventListener('pointerdown', () => engine.resume());
@@ -185,67 +179,9 @@ function saveSettings() {
   }
 }
 
-function sanitizeColors(value) {
-  if (!Array.isArray(value)) return [];
-  const colors = [];
-  for (const item of value) {
-    if (typeof item !== 'string') continue;
-    const hex = item.trim().toLowerCase();
-    if (!/^#[0-9a-f]{6}$/.test(hex) || colors.includes(hex)) continue;
-    colors.push(hex);
-    if (colors.length >= 8) break;
-  }
-  return colors;
-}
-
-function renderSwatches(kind) {
-  const selected = kind === 'flow' ? settings.flowColors : settings.smokeColors;
-  const box = kind === 'flow' ? els.flowSwatches : els.smokeSwatches;
-  const button = kind === 'flow' ? els.flowTheme : els.smokeTheme;
-  button.classList.toggle('on', selected.length === 0);
-  const extras = selected.filter((hex) => !PRESET_COLORS.includes(hex));
-  box.replaceChildren();
-  for (const hex of [...PRESET_COLORS, ...extras]) {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = `swatch${selected.includes(hex) ? ' on' : ''}`;
-    chip.style.setProperty('--c', hex);
-    chip.title = hex;
-    chip.setAttribute('aria-label', hex);
-    chip.onclick = () => togglePaletteColor(kind, hex);
-    box.appendChild(chip);
-  }
-  const picker = document.createElement('input');
-  picker.type = 'color';
-  picker.className = 'color-custom';
-  picker.value = selected.at(-1) || '#3dfff2';
-  picker.title = '自定义颜色';
-  picker.setAttribute('aria-label', kind === 'flow' ? '自定义瀑布流颜色' : '自定义烟雾颜色');
-  picker.addEventListener('change', () => togglePaletteColor(kind, picker.value.toLowerCase(), true));
-  box.appendChild(picker);
-}
-
-function togglePaletteColor(kind, hex, addOnly = false) {
-  const key = kind === 'flow' ? 'flowColors' : 'smokeColors';
-  const current = settings[key];
-  let next;
-  if (!addOnly && current.includes(hex)) next = current.filter((item) => item !== hex);
-  else if (current.includes(hex)) next = current;
-  else next = [...current, hex].slice(0, 8);
-  settings[key] = next;
-  if (kind === 'flow') renderer.setFlowColors(next);
-  else renderer.setSmokeColors(next);
-  renderSwatches(kind);
-  saveSettings();
-}
-
-function clearPalette(kind) {
-  const key = kind === 'flow' ? 'flowColors' : 'smokeColors';
-  settings[key] = [];
-  if (kind === 'flow') renderer.setFlowColors([]);
-  else renderer.setSmokeColors([]);
-  renderSwatches(kind);
-  saveSettings();
+function updateVoiceMeta() {
+  const voice = engine.voices[settings.voice] || engine.voices.salamander;
+  els.voiceMeta.textContent = `${voice.credit} · ${voice.license}`;
 }
 
 function flowLookAhead(value) {
@@ -261,32 +197,34 @@ function flowText(value) {
 }
 
 function applySettings() {
-  renderer.setTheme(settings.theme);
+  if (!engine.voices[settings.voice]) settings.voice = 'salamander';
   renderer.setMode(settings.mode);
   renderer.setParticleLevel(settings.particle);
   renderer.setLookAhead(flowLookAhead(settings.flow));
   renderer.setDarkness(settings.darkness / 100);
   renderer.setBlur(settings.blur);
-  renderer.setKeyLift(settings.keyLift ?? 32);
-  renderer.setClean(settings.clean);
+  renderer.setKeyLift(settings.keyLift ?? 0);
   renderer.setShowLabels(settings.labels);
   renderer.setShowGrid(settings.grid !== false);
-  renderer.setBgPulse(settings.bgPulse === true);
   settings.exportFps = Number(settings.exportFps) === 30 ? 30 : 60;
   settings.exportAudio = settings.exportAudio !== false;
-  settings.flowColors = sanitizeColors(settings.flowColors);
-  settings.smokeColors = sanitizeColors(settings.smokeColors);
-  renderer.setFlowColors(settings.flowColors);
-  renderer.setSmokeColors(settings.smokeColors);
-  renderSwatches('flow');
-  renderSwatches('smoke');
   engine.setMode(settings.mode);
   engine.setGuide(settings.guide);
   engine.setLiveSound(settings.liveSound);
   engine.setLoop(settings.loop);
   engine.setVolume(settings.volume / 100);
   engine.setSpeed(settings.speed / 100);
-  els.theme.value = settings.theme;
+  engine.setVoice(settings.voice).catch((error) => {
+    console.warn(error);
+    toast('音色加载失败，已回到默认音色');
+    settings.voice = 'salamander';
+    els.voice.value = 'salamander';
+    updateVoiceMeta();
+    engine.setVoice('salamander').catch(() => {});
+    saveSettings();
+  });
+  els.voice.value = settings.voice;
+  updateVoiceMeta();
   els.particle.value = String(settings.particle);
   els.flow.value = settings.flow;
   els.flowLabel.textContent = flowText(settings.flow);
@@ -294,8 +232,8 @@ function applySettings() {
   els.darkLabel.textContent = `${settings.darkness}%`;
   els.blur.value = settings.blur;
   els.blurLabel.textContent = String(settings.blur);
-  els.lift.value = settings.keyLift ?? 32;
-  els.liftLabel.textContent = String(settings.keyLift ?? 32);
+  els.lift.value = settings.keyLift ?? 0;
+  els.liftLabel.textContent = String(settings.keyLift ?? 0);
   els.volume.value = settings.volume;
   els.volumeLabel.textContent = `${settings.volume}%`;
   els.speed.value = settings.speed;
@@ -306,10 +244,8 @@ function applySettings() {
   els.drums.checked = settings.drums;
   els.labels.checked = settings.labels;
   els.grid.checked = settings.grid;
-  els.bgPulse.checked = settings.bgPulse === true;
   els.exportFps.value = String(settings.exportFps);
   els.exportAudio.checked = settings.exportAudio;
-  els.clean.checked = settings.clean;
   for (const button of els.modes) button.classList.toggle('active', button.dataset.mode === settings.mode);
 }
 
@@ -329,7 +265,8 @@ function sync() {
   const song = engine.getSong();
   const playing = engine.isPlaying();
   const exporting = exportPhase != null || pendingVideo != null;
-  els.play.textContent = playing ? '暂停' : '播放';
+  els.play.dataset.state = playing ? 'pause' : 'play';
+  els.play.setAttribute('aria-label', playing ? '暂停' : '播放');
   els.rec.textContent = engine.isRecording() ? '停止录音' : '录制演奏';
   els.rec.classList.toggle('primary', engine.isRecording());
   els.video.textContent = videoMode === 'manual' ? '停止并保存' : '录制画面';
@@ -340,7 +277,9 @@ function sync() {
   $('welcome').hidden = !!song;
   els.exportFps.disabled = exporting;
   els.exportAudio.disabled = exporting;
-  els.meta.textContent = song ? `${song.title} · ${song.bpm} BPM · ${song.notes.length} 音符` : '还没有曲目';
+  const metaText = song ? `${song.title} · ${song.bpm} BPM · ${song.notes.length} 音符` : '还没有曲目';
+  els.meta.textContent = metaText;
+  if (els.songDetail) els.songDetail.textContent = metaText;
   els.badge.hidden = videoMode !== 'manual';
   els.badge.querySelector('span').textContent = 'REC';
   $('export-mask').hidden = !exporting;
@@ -352,12 +291,14 @@ function updateSeek() {
   if (!song) {
     els.seek.max = '1';
     els.seek.value = '0';
-    els.time.textContent = '0:00 / 0:00';
+    els.timeCurrent.textContent = '0:00';
+    els.timeTotal.textContent = '0:00';
     return;
   }
   els.seek.max = String(song.duration);
   if (!seeking) els.seek.value = String(engine.getSongTime());
-  els.time.textContent = `${formatTime(engine.getSongTime())} / ${formatTime(song.duration)}`;
+  els.timeCurrent.textContent = formatTime(engine.getSongTime());
+  els.timeTotal.textContent = formatTime(song.duration);
 }
 
 function toast(message) {
@@ -375,6 +316,12 @@ function loadSong(song, filename) {
   if (!song.notes.length) toast('没有可演奏的音符。如果这是打击乐，勾选包含打击乐后再试');
   else if (settings.mode === 'free') setMode('auto');
   else sync();
+}
+
+function loadDemo() {
+  lastBuffer = null;
+  loadSong(createDemoSong(), '星澜');
+  toast('已载入演示曲《星澜》');
 }
 
 async function readBuffer(file) {
@@ -484,7 +431,7 @@ async function stopCapture() {
   renderer.endCapture();
   const prefix = safeName(engine.getSong()?.title || 'live');
   videoMode = null;
-  if (blob?.size) downloadBlob(blob, `Lumina-${prefix}.${ext}`);
+  if (blob?.size) downloadBlob(blob, `Rivulet-Piano-${prefix}.${ext}`);
   else toast('没有录到画面');
   sync();
 }
@@ -536,7 +483,7 @@ async function exportSongVideo() {
   let suspended = false;
   let capturing = false;
   const releaseHold = engine.holdExport();
-  const filename = `Lumina-${safeName(song.title)}.mp4`;
+  const filename = `Rivulet-Piano-${safeName(song.title)}.mp4`;
   navigator.storage?.persist?.();
   try {
     engine.pause();
@@ -650,6 +597,10 @@ function bindKeys() {
       event.preventDefault();
       togglePlay();
     } else if (event.code === 'Escape') {
+      if (document.body.classList.contains('panel-open')) {
+        closePanel();
+        return;
+      }
       engine.stop();
       sync();
     } else if (event.code === 'Digit1') setMode('free');
@@ -681,11 +632,55 @@ function toggleFull() {
   else document.documentElement.requestFullscreen?.();
 }
 
+function closePanel() {
+  document.body.classList.remove('panel-open');
+  els.settings.setAttribute('aria-expanded', 'false');
+  $('panel').inert = true;
+}
+
 function bindControls() {
   bindPointer();
   bindKeys();
-  $('btn-collapse').onclick = () => document.body.classList.add('chrome-hidden');
+  $('btn-collapse').onclick = () => {
+    closePanel();
+    document.body.classList.add('chrome-hidden');
+  };
   $('btn-open').onclick = () => document.body.classList.remove('chrome-hidden');
+  els.settings.onclick = () => {
+    const open = !document.body.classList.contains('panel-open');
+    document.body.classList.toggle('panel-open', open);
+    els.settings.setAttribute('aria-expanded', String(open));
+    $('panel').inert = !open;
+  };
+  els.panelClose.onclick = () => closePanel();
+  document.addEventListener('pointerdown', (event) => {
+    if (!document.body.classList.contains('panel-open')) return;
+    if (els.settings.contains(event.target) || $('panel').contains(event.target) || $('topbar').contains(event.target)) return;
+    closePanel();
+  }, true);
+  els.welcomeDemo.onclick = () => loadDemo();
+  els.welcomeMidi.onclick = () => $('file-midi').click();
+  els.voice.onchange = async () => {
+    const next = els.voice.value;
+    const previous = engine.getVoice();
+    if (next === previous) return;
+    els.voice.disabled = true;
+    toast('正在加载音色…');
+    try {
+      await engine.setVoice(next);
+      settings.voice = next;
+      updateVoiceMeta();
+      saveSettings();
+      toast(`已切换：${engine.voices[next].name}`);
+    } catch (error) {
+      console.warn(error);
+      els.voice.value = previous;
+      toast('音色加载失败');
+      try { await engine.setVoice(previous); } catch { /* ignore */ }
+    } finally {
+      els.voice.disabled = false;
+    }
+  };
   $('btn-midi-refresh').onclick = () => refreshMidi();
   els.midi.onchange = () => {
     selectedId = els.midi.value;
@@ -702,11 +697,7 @@ function bindControls() {
     event.target.value = '';
   };
   els.songClear.onclick = () => clearSong();
-  $('btn-demo').onclick = () => {
-    lastBuffer = null;
-    loadSong(createDemoSong(), '星澜');
-    toast('已载入演示曲《星澜》');
-  };
+  $('btn-demo').onclick = () => loadDemo();
   els.play.onclick = () => togglePlay();
   els.stop.onclick = async () => {
     if (exportPhase) return;
@@ -769,8 +760,8 @@ function bindControls() {
   els.rec.onclick = () => toggleRecord();
   els.exportMidi.onclick = () => {
     if (!lastTake?.length) return toast('还没有录音');
-    const bytes = encodeMidi(lastTake, { bpm: 120, title: 'LUMINA 录音' });
-    downloadBlob(new Blob([bytes], { type: 'audio/midi' }), 'Lumina-recording.mid');
+    const bytes = encodeMidi(lastTake, { bpm: 120, title: 'Rivulet Piano 录音' });
+    downloadBlob(new Blob([bytes], { type: 'audio/midi' }), 'Rivulet-Piano-recording.mid');
   };
   $('btn-oct-down').onclick = () => typing.setOctave(settings.octave - 1);
   $('btn-oct-up').onclick = () => typing.setOctave(settings.octave + 1);
@@ -798,13 +789,6 @@ function bindControls() {
     els.liftLabel.textContent = String(settings.keyLift);
     saveSettings();
   };
-  els.theme.onchange = () => {
-    settings.theme = els.theme.value;
-    renderer.setTheme(settings.theme);
-    saveSettings();
-  };
-  els.flowTheme.onclick = () => clearPalette('flow');
-  els.smokeTheme.onclick = () => clearPalette('smoke');
   els.particle.onchange = () => {
     settings.particle = Number(els.particle.value);
     renderer.setParticleLevel(settings.particle);
@@ -826,22 +810,12 @@ function bindControls() {
     renderer.setShowGrid(settings.grid);
     saveSettings();
   };
-  els.bgPulse.onchange = () => {
-    settings.bgPulse = els.bgPulse.checked;
-    renderer.setBgPulse(settings.bgPulse);
-    saveSettings();
-  };
   els.exportFps.onchange = () => {
     settings.exportFps = Number(els.exportFps.value) === 30 ? 30 : 60;
     saveSettings();
   };
   els.exportAudio.onchange = () => {
     settings.exportAudio = els.exportAudio.checked;
-    saveSettings();
-  };
-  els.clean.onchange = () => {
-    settings.clean = els.clean.checked;
-    renderer.setClean(settings.clean);
     saveSettings();
   };
   els.video.onclick = () => toggleVideo();
@@ -854,7 +828,7 @@ function bindControls() {
     exportPhase = null;
     $('export-title').textContent = '正在导出视频';
     $('export-actions').hidden = true;
-    sessionStorage.setItem('lumina-export-dismissed', String(Date.now()));
+    sessionStorage.setItem('rivulet-piano-export-dismissed', String(Date.now()));
     setTimeout(() => { deleteExportFile(); }, 180000);
     sync();
   };
@@ -894,7 +868,7 @@ sync();
 restoreExport();
 
 async function restoreExport() {
-  const dismissed = Number(sessionStorage.getItem('lumina-export-dismissed') || 0);
+  const dismissed = Number(sessionStorage.getItem('rivulet-piano-export-dismissed') || 0);
   if (dismissed && Date.now() - dismissed < 200000) {
     setTimeout(() => { deleteExportFile(); }, 180000);
     return;
