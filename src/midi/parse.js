@@ -18,6 +18,20 @@ function decodeBytes(data) {
   }
 }
 
+const GENERIC_TITLE = /^(钢琴|piano|acoustic grand piano|grand piano|electric piano|untitled|未命名|未命名曲目|track\s*\d+|midi|instrument|melody|right hand|left hand|rh|lh)$/i;
+const CREDIT_HINT = /(author|composer|music by|arranged|artist|copyright|©|℗|®)/i;
+
+function cleanCredit(text) {
+  const value = text
+    .replace(/[\u00a9\u2117\u00ae]/g, ' ')
+    .replace(/\b(19|20)\d{2}\b/g, ' ')
+    .replace(/\b(all rights reserved|copyright|composer|author|music by|arranged by|artist)\b/gi, ' ')
+    .replace(/^[\s:：-]+|[\s:：-]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return value.length >= 2 && value.length <= 80 ? value : '';
+}
+
 function parseTrack(bytes, start, end, trackIndex) {
   let offset = start;
   let tick = 0;
@@ -55,9 +69,9 @@ function parseTrack(bytes, start, end, trackIndex) {
           kind: 'tempo',
           uspq: (data[0] << 16) | (data[1] << 8) | data[2]
         });
-      } else if ((type === 0x03 || type === 0x01) && data.length) {
+      } else if ((type === 0x01 || type === 0x02 || type === 0x03 || type === 0x04) && data.length) {
         const text = decodeBytes(data);
-        if (text) events.push({ tick, order: 0, kind: 'name', text });
+        if (text) events.push({ tick, order: 0, kind: 'name', role: type, text });
       }
       continue;
     }
@@ -114,12 +128,14 @@ function makeToSec(tempos, division) {
   };
 }
 
-function finishNote(bucket, channel, midi, endTick, info) {
+function finishNote(bucket, channel, midi, endTick, info, sustainEndTick) {
+  const end = Math.max(endTick, info.tick + 1);
   bucket.push({
     midi,
     velocity: info.vel,
     startTick: info.tick,
-    endTick: Math.max(endTick, info.tick + 1),
+    endTick: end,
+    sustainEndTick: Math.max(sustainEndTick ?? end, end),
     track: info.track
   });
 }
@@ -165,16 +181,42 @@ export function parseMidi(buffer, options = {}) {
   merged.sort((a, b) => a.tick - b.tick || a.order - b.order);
 
   const tempos = [];
-  let title = '';
+  const nameEvents = [];
   let lastTick = 0;
   const timed = [];
   for (const event of merged) {
     lastTick = Math.max(lastTick, event.tick);
     if (event.kind === 'tempo') tempos.push(event);
-    else if (event.kind === 'name' && !title) title = event.text;
+    else if (event.kind === 'name') nameEvents.push(event);
     else if (event.kind === 'note' || event.kind === 'pedal') {
       if (!options.includeDrums && event.channel === 9 && event.kind === 'note') continue;
       timed.push(event);
+    }
+  }
+
+  const trackTitles = nameEvents
+    .filter((event) => event.role === 0x03)
+    .map((event) => event.text.trim())
+    .filter((text) => text && !GENERIC_TITLE.test(text));
+  const textTitles = nameEvents
+    .filter((event) => event.role === 0x01 && !CREDIT_HINT.test(event.text))
+    .map((event) => event.text.trim())
+    .filter((text) => text && !GENERIC_TITLE.test(text));
+  const title = trackTitles[0] || textTitles[0] || '';
+  let author = '';
+  for (const event of nameEvents) {
+    if (event.role === 0x02) {
+      const credit = cleanCredit(event.text);
+      if (credit) {
+        author = credit;
+        break;
+      }
+    } else if (event.role === 0x01 && CREDIT_HINT.test(event.text)) {
+      const credit = cleanCredit(event.text);
+      if (credit) {
+        author = credit;
+        break;
+      }
     }
   }
 
@@ -196,7 +238,9 @@ export function parseMidi(buffer, options = {}) {
     if (event.kind === 'pedal') {
       sustain[event.channel] = event.down;
       if (!event.down) {
-        for (const [midi, info] of hanging[event.channel]) finishNote(rawNotes, event.channel, midi, event.tick, info);
+        for (const [midi, info] of hanging[event.channel]) {
+          finishNote(rawNotes, event.channel, midi, info.endTick, info, event.tick);
+        }
         hanging[event.channel].clear();
       }
       continue;
@@ -205,26 +249,33 @@ export function parseMidi(buffer, options = {}) {
       const info = active[event.channel].get(event.midi);
       if (!info) continue;
       active[event.channel].delete(event.midi);
-      if (sustain[event.channel]) hanging[event.channel].set(event.midi, info);
-      else finishNote(rawNotes, event.channel, event.midi, event.tick, info);
+      if (sustain[event.channel]) {
+        hanging[event.channel].set(event.midi, { ...info, endTick: event.tick });
+      } else {
+        finishNote(rawNotes, event.channel, event.midi, event.tick, info, event.tick);
+      }
       continue;
     }
     const previous = active[event.channel].get(event.midi);
     if (previous) {
       active[event.channel].delete(event.midi);
-      finishNote(rawNotes, event.channel, event.midi, event.tick, previous);
+      finishNote(rawNotes, event.channel, event.midi, event.tick, previous, event.tick);
     }
     const held = hanging[event.channel].get(event.midi);
     if (held) {
       hanging[event.channel].delete(event.midi);
-      finishNote(rawNotes, event.channel, event.midi, event.tick, held);
+      finishNote(rawNotes, event.channel, event.midi, held.endTick, held, event.tick);
     }
     active[event.channel].set(event.midi, { tick: event.tick, vel: event.vel, track: event.track });
   }
 
   for (let channel = 0; channel < 16; channel++) {
-    for (const [midi, info] of active[channel]) finishNote(rawNotes, channel, midi, lastTick, info);
-    for (const [midi, info] of hanging[channel]) finishNote(rawNotes, channel, midi, lastTick, info);
+    for (const [midi, info] of active[channel]) {
+      finishNote(rawNotes, channel, midi, lastTick, info, lastTick);
+    }
+    for (const [midi, info] of hanging[channel]) {
+      finishNote(rawNotes, channel, midi, info.endTick, info, lastTick);
+    }
   }
 
   const notes = [];
@@ -233,13 +284,14 @@ export function parseMidi(buffer, options = {}) {
     const start = toSec(note.startTick);
     let end = toSec(note.endTick);
     if (end < start + 0.045) end = start + 0.045;
-    notes.push({ midi: note.midi, start, end, velocity: note.velocity });
+    const sustainEnd = Math.max(end, toSec(note.sustainEndTick ?? note.endTick));
+    notes.push({ midi: note.midi, start, end, sustainEnd, velocity: note.velocity });
   }
   notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
 
   const firstTempo = tempos.length ? tempos[0].uspq : 500000;
   const bpm = Math.max(1, Math.round(60000000 / firstTempo));
-  const lastEnd = notes.reduce((max, note) => Math.max(max, note.end), 0);
+  const lastEnd = notes.reduce((max, note) => Math.max(max, note.end, note.sustainEnd), 0);
   const duration = Math.max(lastEnd, toSec(lastTick)) + 0.45;
   const grid = [];
   if (!(division & 0x8000)) {
@@ -253,7 +305,8 @@ export function parseMidi(buffer, options = {}) {
   }
 
   return {
-    title: title || '未命名曲目',
+    title,
+    author,
     bpm,
     duration,
     notes,

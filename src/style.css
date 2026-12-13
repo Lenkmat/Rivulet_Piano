@@ -12,6 +12,7 @@
   --accent-light: #6d9bff;
   --danger: #c97b7b;
   --radius: 14px;
+  --font-serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
   font-family: "Noto Sans SC", "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 
@@ -84,16 +85,21 @@ svg { display: block; }
 .brand-text { min-width: 0; }
 .brand-text h1 {
   margin: 0;
-  font-size: 14px;
+  max-width: 260px;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .brand-text p {
   margin: 2px 0 0;
   max-width: 210px;
   overflow: hidden;
   color: var(--muted);
+  font-family: var(--font-serif);
   font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -712,6 +718,22 @@ body.chrome-hidden #btn-open { display: block; }
 }
 #export-actions[hidden] { display: none; }
 #export-actions button { flex: 1; }
+
+/* serif titles and subtitles */
+.welcome-title,
+.welcome-sub,
+.settings-heading h2,
+.settings-heading p,
+.page-lead,
+.settings-card h4,
+.voice-name,
+.voice-kicker,
+.voice-model,
+.settings-tab strong,
+.settings-tab span,
+.export-card h2 {
+  font-family: var(--font-serif);
+}
 
 @media (max-width: 900px) {
   #topbar { gap: 10px; padding: 0 12px; }

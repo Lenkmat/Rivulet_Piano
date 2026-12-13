@@ -52,6 +52,7 @@ const els = {
   seek: $('seek'),
   timeCurrent: $('time-current'),
   timeTotal: $('time-total'),
+  title: $('track-title'),
   meta: $('song-meta'),
   songDetail: $('song-detail'),
   midi: $('midi-select'),
@@ -288,9 +289,17 @@ function sync() {
   $('welcome').hidden = !!song;
   els.exportFps.disabled = exporting;
   els.exportAudio.disabled = exporting;
-  const metaText = song ? `${song.title} · ${song.bpm} BPM · ${song.notes.length} 音符` : '还没有曲目';
-  els.meta.textContent = metaText;
-  if (els.songDetail) els.songDetail.textContent = metaText;
+  const titleText = song ? song.title : 'Rivulet Piano';
+  const authorText = song ? (song.author || '作者未知') : '未载入曲目';
+  els.title.textContent = titleText;
+  els.title.title = titleText;
+  els.meta.textContent = authorText;
+  els.meta.title = authorText;
+  if (els.songDetail) {
+    els.songDetail.textContent = song
+      ? `${song.title} · ${song.bpm} BPM · ${song.notes.length} 音符`
+      : '还没有曲目';
+  }
   els.badge.hidden = videoMode !== 'manual';
   els.badge.querySelector('span').textContent = 'REC';
   $('export-mask').hidden = !exporting;
@@ -319,10 +328,18 @@ function toast(message) {
   toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3400);
 }
 
+const GENERIC_TITLE = /^(钢琴|piano|acoustic grand piano|grand piano|electric piano|untitled|未命名|未命名曲目|track\s*\d+|midi|instrument|melody|right hand|left hand|rh|lh)$/i;
+
+function isGenericTitle(value) {
+  const text = String(value || '').trim();
+  return !text || GENERIC_TITLE.test(text);
+}
+
 function loadSong(song, filename) {
-  if (filename && (!song.title || song.title === '未命名曲目')) {
-    song.title = filename.replace(/\.(mid|midi)$/i, '');
-  }
+  const fallback = filename ? filename.replace(/\.(mid|midi)$/i, '') : '';
+  if (fallback && isGenericTitle(song.title)) song.title = fallback;
+  if (!song.title) song.title = '未命名曲目';
+  if (!song.author) song.author = song.composer || '';
   engine.load(song);
   if (!song.notes.length) toast('没有可演奏的音符。如果这是打击乐，勾选包含打击乐后再试');
   else if (settings.mode === 'free') setMode('auto');

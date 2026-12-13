@@ -85,7 +85,8 @@ test('parser understands running status and sustain pedal', () => {
     0x00, 0xff, 0x2f, 0x00
   ])));
   assert.equal(sustained.notes.length, 1);
-  assert.ok(Math.abs(sustained.notes[0].end - 1) < 0.03);
+  assert.ok(Math.abs(sustained.notes[0].end - 0.5) < 0.03);
+  assert.ok(Math.abs(sustained.notes[0].sustainEnd - 1) < 0.03);
 });
 
 test('drum channel is skipped unless requested', () => {
@@ -113,6 +114,22 @@ test('demo song is a playable original etude', () => {
   for (let i = 1; i < song.notes.length; i++) {
     assert.ok(song.notes[i].start >= song.notes[i - 1].start);
   }
+});
+
+test('midi metadata keeps a real title and credit but drops generic track names', () => {
+  const bytes = wrap(new Uint8Array([
+    0x00, 0xff, 0x03, 0x06, 0xe9, 0x92, 0xa2, 0xe7, 0x90, 0xb4,
+    0x00, 0xff, 0x01, 0x0e, 0x41, 0x20, 0x4d, 0x6f, 0x6d, 0x65, 0x6e, 0x74, 0x20, 0x41, 0x70, 0x61, 0x72, 0x74,
+    0x00, 0xff, 0x02, 0x0e, 0xc2, 0xa9, 0x20, 0x32, 0x30, 0x31, 0x37, 0x20, 0x4f, 0x44, 0x45, 0x53, 0x5a, 0x41,
+    0x00, 0x90, 60, 100,
+    0x83, 0x60, 0x80, 60, 0,
+    0x00, 0xff, 0x2f, 0x00
+  ]));
+  const song = parseMidi(bytes);
+  assert.equal(song.title, 'A Moment Apart');
+  assert.equal(song.author, 'ODESZA');
+  assert.equal(song.notes.length, 1);
+  assert.equal(song.notes[0].sustainEnd, song.notes[0].end);
 });
 
 test('parser rejects a file that is not midi', () => {

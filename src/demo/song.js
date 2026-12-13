@@ -48,5 +48,5 @@ export function createDemoSong() {
   const grid = [];
   const total = Math.ceil(duration / beat) + 1;
   for (let i = 0; i < total; i++) grid.push({ t: i * beat, down: i % 4 === 0 });
-  return { title: '星澜', bpm, duration, notes, grid };
+  return { title: '星澜', author: 'Rivulet Piano', bpm, duration, notes, grid };
 }

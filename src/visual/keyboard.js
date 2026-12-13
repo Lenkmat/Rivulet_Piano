@@ -13,71 +13,82 @@ function keyColor(midi, glow) {
   return glow.get(midi)?.color || noteColor(midi) || PALETTE.accent;
 }
 
-function whitePath(ctx, x, y, w, h, r = 3) {
-  const radius = Math.min(r, w * 0.25, h * 0.08);
+function keyPath(ctx, x, y, w, h, radius = 5) {
+  const r = Math.min(radius, w * 0.3, h * 0.12);
   ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
 }
 
-function blackPath(ctx, x, y, w, h, r = 2) {
-  const radius = Math.min(r, w * 0.25, h * 0.08);
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.closePath();
+function whitePath(ctx, x, y, w, h) {
+  keyPath(ctx, x, y, w, h, 5);
+}
+
+function blackPath(ctx, x, y, w, h) {
+  keyPath(ctx, x, y, w, h, 4);
 }
 
 function blackBox(key, keyTop, keyH) {
   return {
-    x: key.x + 0.75,
+    x: key.x + 0.9,
     y: keyTop,
-    w: Math.max(2, key.w - 1.5),
+    w: Math.max(2, key.w - 1.8),
     h: keyH * BLACK_H
   };
 }
 
 function paintWhiteBase(ctx, key, opts) {
   const { keyTop, keyH } = opts;
-  const x = key.x + 0.6;
-  const w = Math.max(1, key.w - 1.2);
-  whitePath(ctx, x, keyTop, w, keyH, 3);
+  const x = key.x + 0.8;
+  const w = Math.max(1, key.w - 1.6);
+  ctx.save();
+  whitePath(ctx, x, keyTop, w, keyH);
+  ctx.shadowColor = 'rgba(109, 155, 255, 0.14)';
+  ctx.shadowBlur = 7;
   ctx.fillStyle = PALETTE.whiteKey;
   ctx.fill();
+  ctx.restore();
   ctx.strokeStyle = 'rgba(10,12,16,0.16)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.66)';
   ctx.beginPath();
-  ctx.moveTo(x + 1, keyTop + 1);
-  ctx.lineTo(x + w - 1, keyTop + 1);
+  ctx.moveTo(x + 4, keyTop + 1);
+  ctx.lineTo(x + w - 4, keyTop + 1);
   ctx.stroke();
 }
 
 function paintBlackBase(ctx, key, opts) {
   const { keyTop, keyH } = opts;
   const box = blackBox(key, keyTop, keyH);
-  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
+  ctx.save();
+  blackPath(ctx, box.x, box.y, box.w, box.h);
+  ctx.shadowColor = 'rgba(20, 86, 240, 0.2)';
+  ctx.shadowBlur = 7;
   ctx.fillStyle = PALETTE.blackKey;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.13)';
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.strokeStyle = 'rgba(160, 190, 255, 0.3)';
   ctx.beginPath();
-  ctx.moveTo(box.x + 1, box.y + 1);
-  ctx.lineTo(box.x + box.w - 1, box.y + 1);
+  ctx.moveTo(box.x + 3, box.y + 1);
+  ctx.lineTo(box.x + box.w - 3, box.y + 1);
   ctx.stroke();
 }
 
@@ -86,33 +97,33 @@ function paintWhiteLit(ctx, key, opts) {
   const level = glowLevel(key.midi, opts.glow);
   if (level <= 0.012) return;
   const color = keyColor(key.midi, opts.glow);
-  const x = key.x + 0.6;
-  const w = Math.max(1, key.w - 1.2);
+  const x = key.x + 0.8;
+  const w = Math.max(1, key.w - 1.6);
 
   ctx.save();
-  whitePath(ctx, x, keyTop, w, keyH, 3);
-  ctx.shadowColor = rgba(color, 0.6 * level);
-  ctx.shadowBlur = 24 * level;
-  ctx.globalAlpha = Math.min(0.92, 0.6 + level * 0.32);
+  whitePath(ctx, x, keyTop, w, keyH);
+  ctx.shadowColor = rgba(color, 0.65 * level);
+  ctx.shadowBlur = 26 * level;
+  ctx.globalAlpha = Math.min(0.95, 0.62 + level * 0.32);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  whitePath(ctx, x, keyTop, w, keyH, 3);
+  whitePath(ctx, x, keyTop, w, keyH);
   ctx.clip();
-  const spill = ctx.createLinearGradient(0, keyTop, 0, keyTop + keyH * 0.36);
-  spill.addColorStop(0, `rgba(255,255,255,${0.5 * level})`);
-  spill.addColorStop(0.18, rgba(color, 0.55 * level));
-  spill.addColorStop(0.6, rgba(color, 0.16 * level));
+  const spill = ctx.createLinearGradient(0, keyTop, 0, keyTop + keyH * 0.38);
+  spill.addColorStop(0, `rgba(255,255,255,${0.55 * level})`);
+  spill.addColorStop(0.18, rgba(color, 0.6 * level));
+  spill.addColorStop(0.62, rgba(color, 0.18 * level));
   spill.addColorStop(1, rgba(color, 0));
   ctx.fillStyle = spill;
-  ctx.fillRect(x, keyTop, w, keyH * 0.36);
-  ctx.strokeStyle = `rgba(255,255,255,${0.42 + level * 0.35})`;
+  ctx.fillRect(x, keyTop, w, keyH * 0.38);
+  ctx.strokeStyle = `rgba(255,255,255,${0.45 + level * 0.4})`;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(x + 1, keyTop + 1);
-  ctx.lineTo(x + w - 1, keyTop + 1);
+  ctx.moveTo(x + 4, keyTop + 1);
+  ctx.lineTo(x + w - 4, keyTop + 1);
   ctx.stroke();
   ctx.restore();
 }
@@ -124,29 +135,29 @@ function paintBlackLit(ctx, key, opts) {
   const box = blackBox(key, opts.keyTop, opts.keyH);
 
   ctx.save();
-  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
-  ctx.shadowColor = rgba(color, 0.7 * level);
-  ctx.shadowBlur = 26 * level;
-  ctx.globalAlpha = Math.min(0.95, 0.55 + level * 0.4);
+  blackPath(ctx, box.x, box.y, box.w, box.h);
+  ctx.shadowColor = rgba(color, 0.72 * level);
+  ctx.shadowBlur = 28 * level;
+  ctx.globalAlpha = Math.min(0.96, 0.58 + level * 0.38);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  blackPath(ctx, box.x, box.y, box.w, box.h, 2);
+  blackPath(ctx, box.x, box.y, box.w, box.h);
   ctx.clip();
-  const spill = ctx.createLinearGradient(0, box.y, 0, box.y + box.h * 0.55);
-  spill.addColorStop(0, `rgba(255,255,255,${0.42 * level})`);
-  spill.addColorStop(0.2, rgba(color, 0.6 * level));
-  spill.addColorStop(0.55, rgba(color, 0.18 * level));
+  const spill = ctx.createLinearGradient(0, box.y, 0, box.y + box.h * 0.6);
+  spill.addColorStop(0, `rgba(255,255,255,${0.46 * level})`);
+  spill.addColorStop(0.2, rgba(color, 0.62 * level));
+  spill.addColorStop(0.58, rgba(color, 0.18 * level));
   spill.addColorStop(1, rgba(color, 0));
   ctx.fillStyle = spill;
-  ctx.fillRect(box.x, box.y, box.w, box.h * 0.55);
-  ctx.strokeStyle = `rgba(255,255,255,${0.38 + level * 0.3})`;
+  ctx.fillRect(box.x, box.y, box.w, box.h * 0.6);
+  ctx.strokeStyle = `rgba(255,255,255,${0.4 + level * 0.32})`;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(box.x + 1, box.y + 1);
-  ctx.lineTo(box.x + box.w - 1, box.y + 1);
+  ctx.moveTo(box.x + 3, box.y + 1);
+  ctx.lineTo(box.x + box.w - 3, box.y + 1);
   ctx.stroke();
   ctx.restore();
 }

@@ -64,7 +64,8 @@ export function createEngine() {
       const note = song.notes[schedCursor++];
       if (!audible || note.start < time - 0.04) continue;
       const delay = Math.max(0, (note.start - time) / speed);
-      synth.playScheduled(note.midi, note.velocity, ctx.currentTime + delay, Math.max(0.05, (note.end - note.start) / speed), scale);
+      const audioEnd = note.sustainEnd ?? note.end;
+      synth.playScheduled(note.midi, note.velocity, ctx.currentTime + delay, Math.max(0.05, (audioEnd - note.start) / speed), scale);
     }
   }
 

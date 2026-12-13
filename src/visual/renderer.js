@@ -550,18 +550,6 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function attract(dt) {
-    if (particleLevel > 0 && Math.random() < dt * 0.35) {
-      const key = layout.whites[(Math.random() * layout.whites.length) | 0];
-      particles.puff({
-        x: key.x + key.w / 2,
-        y: hitY,
-        hex: smokeColor(key.midi),
-        vel: 60
-      });
-    }
-  }
-
   function stepAndDraw(dt, now, songTime, playing) {
     if (!layout) resize();
     energy *= Math.exp(-dt * 1.6);
@@ -596,9 +584,6 @@ export function createRenderer(canvas) {
     if (liveNotes.length > 80) {
       liveNotes = liveNotes.filter((note) => note.end == null || now - note.end < lookAhead + 0.6);
     }
-    if (particleLevel > 0 && Math.random() < dt * (bgImage ? 1.2 : 3.5)) {
-      particles.ambient(Math.random() * width, Math.random() * hitY * 0.75);
-    }
     if (particleLevel > 0 && layout) {
       const rate = dt * 5 * particleMul();
       const seed = (midi, vel) => {
@@ -630,7 +615,6 @@ export function createRenderer(canvas) {
     ctx.clip();
     if (songRef && mode !== 'free') drawFalling(songTime);
     else drawRising(now);
-    if (!songRef && liveHolds.size === 0 && glow.size === 0) attract(dt);
     particles.draw(ctx);
     ctx.restore();
     const keyOpts = {
