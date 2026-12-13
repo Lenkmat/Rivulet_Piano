@@ -392,23 +392,15 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    ctx.globalAlpha = alpha * (0.16 + v * 0.12);
+    ctx.globalAlpha = alpha * (0.1 + v * 0.06);
     ctx.fillStyle = color;
-    ctx.shadowColor = rgba(color, 0.9);
-    ctx.shadowBlur = 16 + v * 14;
-    if (roundRect(ctx, x - 1.5, y - 1.5, w + 3, h + 3, radius + 1.5)) ctx.fill();
+    ctx.shadowColor = rgba(color, 0.5);
+    ctx.shadowBlur = 12 + v * 10;
+    if (roundRect(ctx, x - 1, y - 1, w + 2, h + 2, radius + 1)) ctx.fill();
 
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = alpha * (0.5 + v * 0.18);
+    ctx.globalAlpha = alpha * (0.62 + v * 0.16);
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
-
-    ctx.globalAlpha = alpha * (0.28 + v * 0.32);
-    ctx.fillStyle = '#ffffff';
-    const core = Math.max(1.4, w * 0.34);
-    if (roundRect(ctx, x + (w - core) / 2, y, core, h, core * 0.5)) ctx.fill();
-
-    ctx.globalAlpha = alpha * (0.6 + v * 0.35);
-    if (roundRect(ctx, x, y + h - 3, w, 3, 1.5)) ctx.fill();
     ctx.restore();
   }
 

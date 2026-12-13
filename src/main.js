@@ -82,7 +82,6 @@ const els = {
   voiceMeta: $('voice-meta'),
   voiceGrid: $('voice-grid'),
   topImport: $('btn-top-import'),
-  topDemo: $('btn-top-demo'),
   topRec: $('btn-top-rec'),
   voiceCards: [...document.querySelectorAll('.voice-card')],
   settingsButton: $('btn-settings'),
@@ -744,7 +743,6 @@ function bindControls() {
     };
   }
   els.topImport.onclick = () => $('file-midi').click();
-  els.topDemo.onclick = () => loadDemo();
   els.topRec.onclick = () => toggleRecord();
   els.welcomeDemo.onclick = () => loadDemo();
   els.welcomeMidi.onclick = () => $('file-midi').click();
