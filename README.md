@@ -17,6 +17,7 @@ For the user interface, I opted for a "flat, frosted-glass" aesthetic paired wit
 - 在 4 套开源钢琴音色之间自由切换
 - 自动读取 MIDI 里的曲名与作者，识别不到时用文件名兜底
 - 正确处理延音踏板（CC64）：画面按按键时长断开，声音按踏板延续
+- 可在设置中打开谱表条：默认自行上传 MusicXML / MXL，也可切换为从 MIDI 自动识别
 - 录下弹奏的曲目并导出为 MIDI 文件，或者录制演奏画面并以 60 帧导出整曲视频
 
 请使用 Chrome 或 Edge 以获得使用本项目的最佳体验。当您使用电钢琴连接至本项目时，建议您关掉「电脑发声」。
@@ -40,6 +41,9 @@ npm run build
 ```
 
 构建产物在 `dist/`，把里面的文件作为静态站点根目录即可。本项目无需 Node.js 常驻进程，也不需要任何后端接口。
+
+## 谱表
+谱表条使用 [OpenSheetMusicDisplay](https://osmd.org/)（BSD-3）渲染 MusicXML，`@audio/musicxml`（MIT）负责把当前 MIDI 的音符事件转成 MusicXML 供“自动识别”模式使用。MIDI 本身不含调号、声部、等音拼写等记谱信息，自动识别结果仅供参考；需要准确谱面时请使用“自行上传”并上传 MusicXML / MXL 文件。
 
 ## 音色
 
