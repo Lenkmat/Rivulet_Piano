@@ -25,6 +25,10 @@ export function createScore() {
   let allNotes = [];
   let lastError = '';
   let scrollReady = false;
+  let scrollTarget = null;
+  let exportData = null;
+  let exportBg = null;
+  let exportBgCtx = null;
 
   function init(element) {
     if (osmd || !element) return;
@@ -89,7 +93,7 @@ export function createScore() {
     return { top, bottom, height: bottom - top };
   }
 
-  function fitVertical(maxHeight = Math.max(120, Math.round(window.innerHeight * 0.4))) {
+  function fitVertical(maxHeight = Math.max(120, Math.round(window.innerHeight * 0.35))) {
     if (!container) return;
     const strip = container.parentElement;
     let metrics = measureVertical();
@@ -172,7 +176,7 @@ export function createScore() {
       applyRules();
       osmd.Zoom = 0.9;
       osmd.render();
-      const maxHeight = Math.max(120, Math.round(window.innerHeight * 0.4));
+      const maxHeight = Math.max(120, Math.round(window.innerHeight * 0.35));
       const metrics = measureVertical();
       if (metrics && container && metrics.height > maxHeight - 16) {
         const factor = (maxHeight - 16) / metrics.height;
@@ -267,25 +271,210 @@ export function createScore() {
         cursor.update();
         cursorIndex = index;
         paintActive(cursor.GNotesUnderCursor());
-      }
-      if (container) {
-        const cursorRect = cursor.cursorElement?.getBoundingClientRect?.();
-        const box = container.getBoundingClientRect();
-        if (cursorRect && box.width > 0) {
-          const target = container.scrollLeft + (cursorRect.left - box.left) - box.width * 0.34;
-          const clamped = Math.max(0, Math.min(container.scrollWidth - box.width, target));
-          if (!scrollReady) {
-            container.scrollLeft = clamped;
-            scrollReady = true;
-          } else {
-            const factor = 1 - Math.exp(-Math.max(0, dt) * 7);
-            container.scrollLeft += (clamped - container.scrollLeft) * factor;
+        if (container) {
+          const cursorRect = cursor.cursorElement?.getBoundingClientRect?.();
+          const box = container.getBoundingClientRect();
+          if (cursorRect && box.width > 0) {
+            const target = container.scrollLeft + (cursorRect.left - box.left) - box.width * 0.34;
+            scrollTarget = Math.max(0, Math.min(container.scrollWidth - box.width, target));
+            if (!scrollReady) {
+              container.scrollLeft = scrollTarget;
+              scrollReady = true;
+            }
           }
         }
+      }
+      if (container && scrollTarget != null) {
+        const factor = 1 - Math.exp(-Math.max(0, dt) * 7);
+        container.scrollLeft += (scrollTarget - container.scrollLeft) * factor;
       }
     } catch {
       /* cursor may be unavailable before render */
     }
+  }
+
+  async function rasterizeSvg(svgElement, width, height) {
+    const clone = svgElement.cloneNode(true);
+    clone.setAttribute('width', String(width));
+    clone.setAttribute('height', String(height));
+    if (clone.style) {
+      clone.style.width = `${width}px`;
+      clone.style.height = `${height}px`;
+    }
+    const xml = new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+    try {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width));
+      canvas.height = Math.max(1, Math.round(height));
+      const ctx = canvas.getContext('2d');
+      ctx.filter = 'grayscale(1) invert(1) brightness(1.2)';
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function prepareExport() {
+    if (!osmd || !loaded || !container) return false;
+    const svg = container.querySelector('svg');
+    if (!svg) return false;
+    try {
+      const svgRect = svg.getBoundingClientRect();
+      const width = Math.max(1, Math.round(svgRect.width));
+      const height = Math.max(1, Math.round(svgRect.height));
+      const boxes = [];
+      const xs = [];
+      const times = [];
+      const cursor = osmd.cursor;
+      cursor.reset();
+      cursor.show();
+      let prevQuarter = 0;
+      let seconds = 0;
+      let prevBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
+      for (let guard = 0; guard < 20000; guard++) {
+        const it = cursor.Iterator;
+        const stamp = it?.CurrentEnrolledTimestamp || it?.currentTimeStamp;
+        const quarter = (stamp ? stamp.RealValue : 0) * 4;
+        if (!Number.isFinite(quarter) || quarter > 10000) break;
+        const currentBpm = it?.CurrentBpm || bpm || 120;
+        if (quarter >= prevQuarter) seconds += ((quarter - prevQuarter) * 60) / Math.max(1, prevBpm);
+        prevQuarter = quarter;
+        if (seconds > 3600) break;
+        times.push(seconds);
+        const gnotes = cursor.GNotesUnderCursor?.() || [];
+        const stepBoxes = [];
+        for (const note of gnotes) {
+          const element = note.getSVGGElement?.() || note.getNoteheadSVGs?.()?.[0];
+          if (!element) continue;
+          const rect = element.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          stepBoxes.push({ x: rect.left - svgRect.left, y: rect.top - svgRect.top, w: rect.width, h: rect.height });
+        }
+        const cursorRect = cursor.cursorElement?.getBoundingClientRect?.();
+        const cursorX = cursorRect ? cursorRect.left - svgRect.left : (stepBoxes[0]?.x ?? 0);
+        xs.push(Math.max(0, cursorX));
+        boxes.push(stepBoxes);
+        if (it?.EndReached) break;
+        prevBpm = currentBpm;
+        cursor.next();
+      }
+      paintAllNotes();
+      const gray = await rasterizeSvg(svg, width, height);
+      for (const note of allNotes) {
+        try {
+          note.setColor(NOTE_ACTIVE, COLOR_OPTIONS);
+          note.__rvOn = true;
+        } catch {
+          /* ignore */
+        }
+      }
+      const white = await rasterizeSvg(svg, width, height);
+      paintAllNotes();
+      cursor.reset();
+      cursor.update();
+      cursorIndex = -1;
+      scrollReady = false;
+      scrollTarget = null;
+      cursorTimes = times;
+      exportData = { gray, white, boxes, xs, width, height };
+      return true;
+    } catch (error) {
+      console.warn('无法准备导出谱表', error);
+      exportData = null;
+      return false;
+    }
+  }
+
+  function exportFrame(ctx, canvasWidth, canvasHeight, songTime, options = {}) {
+    if (!exportData || !ctx) return;
+    const { gray, white, boxes, xs, width: bw, height: bh } = exportData;
+    const ratio = Math.max(0.1, Math.min(0.5, options.height ?? 0.35));
+    const stripHeight = Math.max(1, Math.round(canvasHeight * ratio));
+    const blur = Math.max(0, Math.min(16, options.blur ?? 6));
+    const opacity = Math.max(0, Math.min(1, options.opacity ?? 0.7));
+    const times = cursorTimes;
+    let idx = 0;
+    if (times.length) {
+      let lo = 0;
+      let hi = times.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= songTime) {
+          idx = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+    }
+    if (blur > 0 && opacity > 0) {
+      const sampleWidth = Math.max(24, Math.min(480, Math.round(canvasWidth / (2 * Math.max(1, blur)))));
+      const sampleHeight = Math.max(8, Math.round(sampleWidth * stripHeight / canvasWidth));
+      if (!exportBg) {
+        exportBg = document.createElement('canvas');
+        exportBgCtx = exportBg.getContext('2d');
+      }
+      exportBg.width = sampleWidth;
+      exportBg.height = sampleHeight;
+      exportBgCtx.clearRect(0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.drawImage(ctx.canvas, 0, 0, canvasWidth, stripHeight, 0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.globalCompositeOperation = 'destination-in';
+      const mask = exportBgCtx.createLinearGradient(0, 0, 0, sampleHeight);
+      mask.addColorStop(0, 'rgba(0,0,0,1)');
+      mask.addColorStop(0.55, 'rgba(0,0,0,1)');
+      mask.addColorStop(1, 'rgba(0,0,0,0)');
+      exportBgCtx.fillStyle = mask;
+      exportBgCtx.fillRect(0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.globalCompositeOperation = 'source-over';
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(exportBg, 0, 0, canvasWidth, stripHeight);
+      ctx.restore();
+    }
+
+    const scale = Math.max(0.01, (stripHeight - 8) / bh);
+    const drawWidth = bw * scale;
+    const drawHeight = bh * scale;
+    const cursorX = (xs[idx] ?? 0) * scale;
+    const scroll = Math.max(0, Math.min(Math.max(0, drawWidth - canvasWidth), cursorX - canvasWidth * 0.34));
+    const sourceX = Math.min(Math.max(0, scroll / scale), Math.max(0, bw - 1));
+    const sourceWidth = Math.min(bw - sourceX, canvasWidth / scale);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, canvasWidth, stripHeight);
+    ctx.clip();
+    const shade = ctx.createLinearGradient(0, 0, 0, stripHeight);
+    shade.addColorStop(0, 'rgba(6,7,10,0.38)');
+    shade.addColorStop(0.45, 'rgba(6,7,10,0.16)');
+    shade.addColorStop(1, 'rgba(6,7,10,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, canvasWidth, stripHeight);
+    ctx.drawImage(gray, sourceX, 0, sourceWidth, bh, 0, 4, sourceWidth * scale, drawHeight);
+    for (const box of boxes[idx] || []) {
+      const bx = Math.max(0, Math.min(bw, box.x));
+      const by = Math.max(0, Math.min(bh, box.y));
+      const boxWidth = Math.max(0, Math.min(bw - bx, box.w));
+      const boxHeight = Math.max(0, Math.min(bh - by, box.h));
+      if (boxWidth <= 0 || boxHeight <= 0) continue;
+      const dx = bx * scale - scroll;
+      const dy = 4 + by * scale;
+      if (dx > canvasWidth || dx + boxWidth * scale < 0) continue;
+      ctx.drawImage(white, bx, by, boxWidth, boxHeight, dx, dy, boxWidth * scale, boxHeight * scale);
+    }
+    ctx.restore();
+  }
+
+  function endExport() {
+    exportData = null;
+    exportBg = null;
+    exportBgCtx = null;
   }
 
   function reset() {
@@ -296,6 +485,7 @@ export function createScore() {
     }
     cursorIndex = -1;
     scrollReady = false;
+    scrollTarget = null;
   }
 
   function clear() {
@@ -306,9 +496,11 @@ export function createScore() {
     }
     loaded = false;
     lastError = '';
+    scrollTarget = null;
     cursorTimes = [];
     cursorIndex = -1;
     allNotes = [];
+    exportData = null;
     scrollReady = false;
     if (container) {
       container.replaceChildren();
@@ -326,6 +518,9 @@ export function createScore() {
     reset,
     clear,
     isLoaded: () => loaded,
+    prepareExport,
+    exportFrame,
+    endExport,
     error: () => lastError,
     setBpm: (value) => { bpm = value || 120; }
   };
