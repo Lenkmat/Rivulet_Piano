@@ -2,6 +2,19 @@ import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import writeXml from '@audio/musicxml';
 import JSZip from 'jszip';
 
+const NOTE_GRAY = '#787878';
+const NOTE_ACTIVE = '#000000';
+const COLOR_OPTIONS = {
+  applyToNoteheads: true,
+  applyToStem: true,
+  applyToBeams: true,
+  applyToFlag: true,
+  applyToModifiers: true,
+  applyToLedgerLines: true,
+  applyToTies: true,
+  applyToSlurs: true
+};
+
 export function createScore() {
   let osmd = null;
   let container = null;
@@ -9,7 +22,9 @@ export function createScore() {
   let bpm = 120;
   let cursorTimes = [];
   let cursorIndex = -1;
+  let allNotes = [];
   let lastError = '';
+  let scrollReady = false;
 
   function init(element) {
     if (osmd || !element) return;
@@ -18,20 +33,94 @@ export function createScore() {
       autoResize: false,
       backend: 'svg',
       renderSingleHorizontalStaffline: true,
-      followCursor: true,
+      followCursor: false,
       drawingParameters: 'compacttight',
-      cursorsOptions: [{ type: 0, color: '#1456F0', alpha: 0.22, follow: true }]
+      cursorsOptions: [{ type: 0, color: '#000000', alpha: 0, follow: false }]
     });
+    applyRules();
+  }
+
+  function applyRules() {
+    if (!osmd) return;
     const rules = osmd.EngravingRules;
-    if (rules) {
-      rules.RenderTitle = false;
-      rules.RenderComposer = false;
-      rules.RenderSubtitle = false;
-      rules.PageLeftMargin = 0.1;
-      rules.PageRightMargin = 0.1;
-      rules.PageTopMargin = 0;
-      rules.PageBottomMargin = 0;
-      rules.StaffDistance = 4;
+    if (!rules) return;
+    rules.RenderTitle = false;
+    rules.RenderComposer = false;
+    rules.RenderSubtitle = false;
+    rules.PageLeftMargin = 0.1;
+    rules.PageRightMargin = 0.1;
+    rules.PageTopMargin = 0;
+    rules.PageBottomMargin = 0;
+    rules.StaffDistance = 0.6;
+    rules.BetweenStaffDistance = 0.6;
+    rules.MinSkyBottomDistBetweenStaves = 0;
+    rules.MinSkyBottomDistBetweenSystems = 0;
+    rules.MinimumDistanceBetweenSystems = 0;
+  }
+
+  function collectGraphicalNotes() {
+    const result = new Set();
+    const measureList = osmd?.GraphicSheet?.MeasureList || [];
+    for (const staffMeasures of measureList) {
+      const measures = Array.isArray(staffMeasures) ? staffMeasures : [staffMeasures];
+      for (const measure of measures) {
+        for (const staffEntry of measure?.staffEntries || []) {
+          for (const voiceEntry of staffEntry?.graphicalVoiceEntries || []) {
+            for (const note of voiceEntry?.notes || []) result.add(note);
+          }
+        }
+      }
+    }
+    return [...result];
+  }
+
+  function measureVertical() {
+    if (!container) return null;
+    const elements = container.querySelectorAll('.vf-stavenote, .vf-stave, .vf-brace');
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const element of elements) {
+      const rect = element.getBoundingClientRect();
+      if (!rect.height) continue;
+      top = Math.min(top, rect.top);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    if (!Number.isFinite(top)) return null;
+    return { top, bottom, height: bottom - top };
+  }
+
+  function fitVertical() {
+    if (!container) return;
+    const metrics = measureVertical();
+    if (!metrics) return;
+    const box = container.getBoundingClientRect();
+    const offset = Math.max(0, (container.clientHeight - metrics.height) / 2);
+    container.scrollTop = Math.max(0, metrics.top - box.top - offset);
+  }
+
+  function paintAllNotes() {
+    allNotes = collectGraphicalNotes();
+    for (const note of allNotes) {
+      try {
+        note.setColor(NOTE_GRAY, COLOR_OPTIONS);
+        note.__rvOn = false;
+      } catch {
+        /* ignore individual note errors */
+      }
+    }
+  }
+
+  function paintActive(activeNotes) {
+    const active = new Set(activeNotes || []);
+    for (const note of allNotes) {
+      const on = active.has(note);
+      if (note.__rvOn === on) continue;
+      try {
+        note.setColor(on ? NOTE_ACTIVE : NOTE_GRAY, COLOR_OPTIONS);
+        note.__rvOn = on;
+      } catch {
+        /* ignore */
+      }
     }
   }
 
@@ -44,7 +133,7 @@ export function createScore() {
       cursor.reset();
       cursor.show();
       const beatsPerSecond = Math.max(1, bpm) / 60;
-      for (let guard = 0; guard < 5000; guard++) {
+      for (let guard = 0; guard < 20000; guard++) {
         const stamp = cursor.Iterator?.currentTimeStamp;
         cursorTimes.push((stamp ? stamp.RealValue : 0) / beatsPerSecond);
         if (cursor.Iterator?.EndReached) break;
@@ -60,12 +149,27 @@ export function createScore() {
   async function loadXml(xml, nextBpm = 120) {
     if (!osmd) return false;
     try {
-      await osmd.load(xml);
+      const sanitized = typeof xml === 'string'
+        ? xml.replace(/<staff-distance>[^<]*<\/staff-distance>/g, '')
+        : xml;
+      await osmd.load(sanitized);
       bpm = nextBpm;
+      applyRules();
+      osmd.Zoom = 0.55;
       osmd.render();
+      const metrics = measureVertical();
+      if (metrics && container && metrics.height > container.clientHeight - 10) {
+        const factor = (container.clientHeight - 10) / metrics.height;
+        osmd.Zoom = Math.max(0.16, osmd.Zoom * factor);
+        applyRules();
+        osmd.render();
+      }
+      paintAllNotes();
       buildCursorTimes();
+      fitVertical();
       loaded = true;
       lastError = '';
+      scrollReady = false;
       return true;
     } catch (error) {
       console.warn('无法渲染谱表', error);
@@ -98,8 +202,25 @@ export function createScore() {
       if (name.endsWith('.mxl')) {
         const zip = await JSZip.loadAsync(await file.arrayBuffer());
         const files = Object.values(zip.files).filter((entry) => !entry.dir);
-        const entry = files.find((item) => /\.musicxml$/i.test(item.name)) ||
-          files.find((item) => /\.xml$/i.test(item.name)) || files[0];
+        let rootPath = '';
+        const containerEntry = files.find((item) => /META-INF\/container\.xml$/i.test(item.name));
+        if (containerEntry) {
+          try {
+            const text = await containerEntry.async('text');
+            const match = text.match(/full-path\s*=\s*"([^"]+)"/i);
+            if (match) rootPath = match[1];
+          } catch {
+            /* fall through to name search */
+          }
+        }
+        const sizeOf = (item) => item?._data?.uncompressedSize || 0;
+        const entry = (rootPath && files.find((item) => item.name === rootPath)) ||
+          files.find((item) => /\.musicxml$/i.test(item.name)) ||
+          files
+            .filter((item) => /\.xml$/i.test(item.name) && !/META-INF/i.test(item.name))
+            .sort((a, b) => sizeOf(b) - sizeOf(a))[0] ||
+          files.find((item) => /\.xml$/i.test(item.name)) ||
+          files[0];
         if (!entry) return false;
         xml = await entry.async('text');
       } else {
@@ -108,11 +229,12 @@ export function createScore() {
       return await loadXml(xml, bpm);
     } catch (error) {
       console.warn('无法读取谱面文件', error);
+      lastError = String(error?.message || error);
       return false;
     }
   }
 
-  function update(songTime) {
+  function update(songTime, dt = 0.016) {
     const cursor = osmd?.cursor;
     if (!loaded || !cursor || !cursorTimes.length) return;
     try {
@@ -128,6 +250,22 @@ export function createScore() {
       if (index !== cursorIndex || index === 0) {
         cursor.update();
         cursorIndex = index;
+        paintActive(cursor.GNotesUnderCursor());
+      }
+      if (container) {
+        const cursorRect = cursor.cursorElement?.getBoundingClientRect?.();
+        const box = container.getBoundingClientRect();
+        if (cursorRect && box.width > 0) {
+          const target = container.scrollLeft + (cursorRect.left - box.left) - box.width * 0.34;
+          const clamped = Math.max(0, Math.min(container.scrollWidth - box.width, target));
+          if (!scrollReady) {
+            container.scrollLeft = clamped;
+            scrollReady = true;
+          } else {
+            const factor = 1 - Math.exp(-Math.max(0, dt) * 7);
+            container.scrollLeft += (clamped - container.scrollLeft) * factor;
+          }
+        }
       }
     } catch {
       /* cursor may be unavailable before render */
@@ -141,6 +279,7 @@ export function createScore() {
       /* ignore */
     }
     cursorIndex = -1;
+    scrollReady = false;
   }
 
   function clear() {
@@ -150,9 +289,16 @@ export function createScore() {
       /* ignore */
     }
     loaded = false;
+    lastError = '';
     cursorTimes = [];
     cursorIndex = -1;
-    if (container) container.replaceChildren();
+    allNotes = [];
+    scrollReady = false;
+    if (container) {
+      container.replaceChildren();
+      container.scrollLeft = 0;
+      container.scrollTop = 0;
+    }
   }
 
   return {
