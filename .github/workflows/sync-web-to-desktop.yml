@@ -1,0 +1,40 @@
+name: Sync Web to Desktop
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: desktop
+          fetch-depth: 0
+      - name: Sync web files from main
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          EXCLUDES=(:(exclude)desktop :(exclude).github/workflows/desktop-build.yml :(exclude).github/workflows/sync-web-to-desktop.yml)
+          DELETED=$(git diff --diff-filter=D --name-only -z HEAD origin/main -- . "${EXCLUDES[@]}")
+          if [ -n "$DELETED" ]; then
+            printf '%s' "$DELETED" | xargs -0 -r git rm -f --ignore-unmatch --
+          fi
+          CHANGED=$(git diff --diff-filter=ACMRT --name-only -z HEAD origin/main -- . "${EXCLUDES[@]}")
+          if [ -n "$CHANGED" ]; then
+            printf '%s' "$CHANGED" | xargs -0 -r git checkout origin/main --
+          fi
+          if git diff --cached --quiet; then
+            echo "No web changes to sync"
+          else
+            git commit -m "sync: 从 main 同步网页端改动"
+            git push origin desktop
+          fi
