@@ -176,7 +176,7 @@
                 <button id="btn-midi-refresh" type="button">刷新</button>
               </div>
               <p id="midi-status" class="status">正在查找设备…</p>
-              <label class="chk"><input id="chk-live" type="checkbox" /> 电脑发声（电钢琴自己有声音时建议关闭）</label>
+              <label class="chk"><input id="chk-live" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">电脑发声（电钢琴自己有声音时建议关闭）</span></label>
             </section>
 
             <section class="settings-card">
@@ -187,11 +187,11 @@
                 <button id="btn-song-clear" type="button">清除</button>
               </div>
               <p id="song-detail" class="status">还没有曲目</p>
-              <label class="chk"><input id="chk-loop" type="checkbox" /> 循环</label>
+              <label class="chk"><input id="chk-loop" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">循环</span></label>
               <label class="lbl"><span>播放速度</span><span id="speed-label">1.00×</span></label>
               <input id="speed" type="range" min="50" max="150" step="1" value="100" />
-              <label class="chk"><input id="chk-guide" type="checkbox" checked /> 音游模式播放提示音</label>
-              <label class="chk"><input id="chk-drums" type="checkbox" /> 包含打击乐通道</label>
+              <label class="chk"><input id="chk-guide" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">音游模式播放提示音</span></label>
+              <label class="chk"><input id="chk-drums" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">包含打击乐通道</span></label>
             </section>
 
             <section class="settings-card">
@@ -249,13 +249,13 @@
               <div class="cs" data-for="particle"></div>
               <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
               <input id="flow" type="range" min="0" max="100" value="78" />
-              <label class="chk"><input id="chk-labels" type="checkbox" checked /> 显示音名</label>
-              <label class="chk"><input id="chk-grid" type="checkbox" checked /> 背景线</label>
+              <label class="chk"><input id="chk-labels" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示音名</span></label>
+              <label class="chk"><input id="chk-grid" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">背景线</span></label>
             </section>
 
             <section class="settings-card">
               <h4>谱表</h4>
-              <label class="chk"><input id="chk-score" type="checkbox" /> 显示谱表</label>
+              <label class="chk"><input id="chk-score" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示谱表</span></label>
               <label class="lbl" for="score-mode">谱表来源</label>
               <select id="score-mode" hidden>
                 <option value="manual" selected>自行上传</option>
@@ -297,7 +297,14 @@
               <div class="cs" data-for="export-particle"></div>
               <label class="lbl"><span>导出辉光强度</span><span id="export-glow-label">100%</span></label>
               <input id="export-glow" type="range" min="0" max="150" step="5" value="100" />
-              <label class="chk"><input id="chk-export-audio" type="checkbox" checked /> 导出声音</label>
+              <label class="chk"><input id="chk-export-score" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出谱表（需先载入谱面）</span></label>
+              <label class="lbl"><span>导出谱表高度</span><span id="export-score-height-label">35%</span></label>
+              <input id="export-score-height" type="range" min="20" max="40" step="1" value="35" />
+              <label class="lbl"><span>谱表衬底模糊</span><span id="export-score-blur-label">6</span></label>
+              <input id="export-score-blur" type="range" min="0" max="12" step="1" value="6" />
+              <label class="lbl"><span>谱表衬底不透明度</span><span id="export-score-opacity-label">70%</span></label>
+              <input id="export-score-opacity" type="range" min="0" max="100" step="5" value="70" />
+              <label class="chk"><input id="chk-export-audio" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出声音</span></label>
             </section>
 
             <section class="settings-card">
@@ -306,7 +313,7 @@
                 <button id="btn-video" type="button">录制画面</button>
                 <button id="btn-export-video" type="button">导出整曲视频</button>
               </div>
-              <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
+              <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。可开启导出谱表并设置高度、衬底模糊与不透明度。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
             </section>
           </div>
         </section>

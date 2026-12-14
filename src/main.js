@@ -31,6 +31,10 @@ const defaults = {
   scoreMode: 'manual',
   exportParticle: 'current',
   exportGlow: 100,
+  exportScore: false,
+  exportScoreHeight: 35,
+  exportScoreBlur: 6,
+  exportScoreOpacity: 70,
   mode: 'free',
   loop: false,
   drums: false,
@@ -103,6 +107,13 @@ const els = {
   exportParticle: $('export-particle'),
   exportGlow: $('export-glow'),
   exportGlowLabel: $('export-glow-label'),
+  chkExportScore: $('chk-export-score'),
+  exportScoreHeight: $('export-score-height'),
+  exportScoreHeightLabel: $('export-score-height-label'),
+  exportScoreBlur: $('export-score-blur'),
+  exportScoreBlurLabel: $('export-score-blur-label'),
+  exportScoreOpacity: $('export-score-opacity'),
+  exportScoreOpacityLabel: $('export-score-opacity-label'),
   modePop: $('mode-pop'),
   scoreStrip: $('score-strip'),
   scoreContainer: $('score-container'),
@@ -315,6 +326,13 @@ function applySettings() {
   els.exportParticle.value = settings.exportParticle;
   els.exportGlow.value = String(settings.exportGlow);
   els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
+  els.chkExportScore.checked = settings.exportScore === true;
+  els.exportScoreHeight.value = String(settings.exportScoreHeight);
+  els.exportScoreHeightLabel.textContent = `${settings.exportScoreHeight}%`;
+  els.exportScoreBlur.value = String(settings.exportScoreBlur);
+  els.exportScoreBlurLabel.textContent = String(settings.exportScoreBlur);
+  els.exportScoreOpacity.value = String(settings.exportScoreOpacity);
+  els.exportScoreOpacityLabel.textContent = `${settings.exportScoreOpacity}%`;
   for (const button of els.modes) button.classList.toggle('active', button.dataset.mode === settings.mode);
 }
 
@@ -361,6 +379,10 @@ function sync() {
   }
   els.exportFps.disabled = exporting;
   els.exportAudio.disabled = exporting;
+  els.chkExportScore.disabled = exporting;
+  els.exportScoreHeight.disabled = exporting;
+  els.exportScoreBlur.disabled = exporting;
+  els.exportScoreOpacity.disabled = exporting;
   const titleText = song ? song.title : 'Rivulet Piano';
   const authorText = song ? (song.author || '作者未知') : '未载入曲目';
   els.title.textContent = titleText;
@@ -605,6 +627,22 @@ async function exportSongVideo() {
       glow: settings.exportGlow / 100
     });
     renderer.prepareExport(song);
+    let exportScoreReady = false;
+    if (settings.exportScore) {
+      try {
+        const instance = await ensureScore();
+        if (instance.isLoaded()) {
+          const wasHidden = els.scoreStrip.hidden;
+          els.scoreStrip.hidden = false;
+          exportScoreReady = await instance.prepareExport();
+          if (!exportScoreReady) els.scoreStrip.hidden = wasHidden;
+        } else {
+          toast('尚未载入谱面，导出视频不包含谱表');
+        }
+      } catch {
+        exportScoreReady = false;
+      }
+    }
     const saved = await encodeSongVideo({
       song,
       canvas: renderer.exportCanvas(),
@@ -613,7 +651,18 @@ async function exportSongVideo() {
       fps: settings.exportFps,
       audio: settings.exportAudio,
       filename,
-      paint: (songTime, dt, now) => renderer.paintExport(songTime, dt, now),
+      paint: (songTime, dt, now) => {
+        renderer.paintExport(songTime, dt, now);
+        if (exportScoreReady && score) {
+          const exportCanvas = renderer.exportCanvas();
+          const ctx = exportCanvas.getContext('2d');
+          score.exportFrame(ctx, exportCanvas.width, exportCanvas.height, songTime, {
+            height: settings.exportScoreHeight / 100,
+            blur: settings.exportScoreBlur,
+            opacity: settings.exportScoreOpacity / 100
+          });
+        }
+      },
       onProgress: showExportProgress
     });
     if (saved?.file?.size) {
@@ -624,6 +673,7 @@ async function exportSongVideo() {
   } catch (error) {
     toast(error?.message || '导出失败');
   } finally {
+    if (score) score.endExport();
     renderer.setExportEffects({});
     releaseHold();
     if (capturing) renderer.endCapture();
@@ -1014,6 +1064,25 @@ function bindControls() {
   els.exportGlow.oninput = () => {
     settings.exportGlow = Number(els.exportGlow.value);
     els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
+    saveSettings();
+  };
+  els.chkExportScore.onchange = () => {
+    settings.exportScore = els.chkExportScore.checked;
+    saveSettings();
+  };
+  els.exportScoreHeight.oninput = () => {
+    settings.exportScoreHeight = Number(els.exportScoreHeight.value);
+    els.exportScoreHeightLabel.textContent = `${settings.exportScoreHeight}%`;
+    saveSettings();
+  };
+  els.exportScoreBlur.oninput = () => {
+    settings.exportScoreBlur = Number(els.exportScoreBlur.value);
+    els.exportScoreBlurLabel.textContent = String(settings.exportScoreBlur);
+    saveSettings();
+  };
+  els.exportScoreOpacity.oninput = () => {
+    settings.exportScoreOpacity = Number(els.exportScoreOpacity.value);
+    els.exportScoreOpacityLabel.textContent = `${settings.exportScoreOpacity}%`;
     saveSettings();
   };
   els.chkScore.onchange = () => {

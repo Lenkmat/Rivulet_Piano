@@ -227,7 +227,9 @@ export function createParticles() {
     return particle.hex || palette[0] || PALETTE.accent;
   }
 
-  function draw(ctx) {
+  function draw(ctx, viewWidth = 0, viewHeight = 0) {
+    const cull = viewWidth > 0 && viewHeight > 0;
+    const inside = (p) => !cull || (p.x > -48 && p.x < viewWidth + 48 && p.y > -80 && p.y < viewHeight + 24);
     ctx.save();
     ctx.lineCap = 'round';
     ctx.globalCompositeOperation = 'source-over';
@@ -235,7 +237,7 @@ export function createParticles() {
       if (particle.type === 'mote') continue;
       const alpha = Math.max(0, particle.life / particle.max);
       const fade = fadeOf(alpha) * (particle.dim || 1);
-      if (fade <= 0.01) continue;
+      if (fade <= 0.01 || !inside(particle)) continue;
       const color = colorOf(particle);
       if (particle.type === 'spark') {
         ctx.globalAlpha = Math.min(0.6, alpha * 1.1);
@@ -264,7 +266,7 @@ export function createParticles() {
       if (particle.type !== 'mote') continue;
       const alpha = Math.max(0, particle.life / particle.max);
       const fade = fadeOf(alpha) * (particle.dim || 1);
-      if (fade <= 0.01) continue;
+      if (fade <= 0.01 || !inside(particle)) continue;
       const color = colorOf(particle);
       const sprite = makeSprite(color, true, particle);
       const core = Math.max(0.7, particle.size * 0.7);

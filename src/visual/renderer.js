@@ -33,6 +33,8 @@ export function createRenderer(canvas) {
   let stillBg = null;
   let keyPlate = null;
   let keyPlateKey = '';
+  let gridPlate = null;
+  let gridPlateKey = '';
   let layout = null;
   let lookAhead = 2.6;
   let particleLevel = 2;
@@ -83,7 +85,7 @@ export function createRenderer(canvas) {
     height = Math.max(1, nextHeight);
     const lift = Math.max(0, Math.min(keyLift, height * 0.22));
     const room = Math.max(1, height - lift);
-    keyH = clamp(room * 0.22, 96, 220);
+    keyH = clamp(room * 0.2, 90, 200);
     if (room - keyH < 100) keyH = Math.max(72, room - 100);
     hitY = Math.max(48, height - keyH - lift);
     layout = createLayout(width, 0);
@@ -91,6 +93,7 @@ export function createRenderer(canvas) {
     stillBg = null;
     bgKey = '';
     keyPlate = null;
+    gridPlate = null;
   }
 
   function resize() {
@@ -357,14 +360,24 @@ export function createRenderer(canvas) {
     ctx.rect(0, 0, width, hitY);
     ctx.clip();
     if (showGrid && layout) {
-      ctx.strokeStyle = PALETTE.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const key of layout.whites) {
-        ctx.moveTo(key.x, 0);
-        ctx.lineTo(key.x, hitY);
+      const key = `${width}x${hitY}@${dpr}`;
+      if (!gridPlate || gridPlateKey !== key) {
+        gridPlate = document.createElement('canvas');
+        gridPlate.width = Math.max(1, Math.round(width * dpr));
+        gridPlate.height = Math.max(1, Math.round(hitY * dpr));
+        const g = gridPlate.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.strokeStyle = PALETTE.grid;
+        g.lineWidth = 1;
+        g.beginPath();
+        for (const item of layout.whites) {
+          g.moveTo(item.x, 0);
+          g.lineTo(item.x, hitY);
+        }
+        g.stroke();
+        gridPlateKey = key;
       }
-      ctx.stroke();
+      ctx.drawImage(gridPlate, 0, 0, width, hitY);
     }
     if (showGrid && songRef && mode !== 'free' && songRef.grid) {
       for (const beat of songRef.grid) {
@@ -627,7 +640,7 @@ export function createRenderer(canvas) {
     ctx.clip();
     if (songRef && mode !== 'free') drawFalling(songTime);
     else drawRising(now);
-    particles.draw(ctx);
+    particles.draw(ctx, width, height);
     ctx.restore();
     const keyOpts = {
       layout,
