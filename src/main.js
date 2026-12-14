@@ -55,7 +55,26 @@ function ensureScore() {
   return Promise.resolve(score);
 }
 const capture = createVideoCapture(canvas, () => engine.tapAudio());
-renderer.setAfterPaint(() => capture.requestFrame());
+const scoreBg = $('score-bg');
+const scoreBgCtx = scoreBg?.getContext('2d');
+let scoreBgAt = 0;
+function updateScoreBackdrop(now) {
+  if (!scoreBgCtx || !scoreBg || els.scoreStrip.hidden) return;
+  if (now - scoreBgAt < 90) return;
+  scoreBgAt = now;
+  const strip = els.scoreStrip.getBoundingClientRect();
+  const stage = canvas.getBoundingClientRect();
+  if (strip.height <= 0 || stage.height <= 0) return;
+  const sy = Math.max(0, (strip.top - stage.top) / stage.height) * canvas.height;
+  const sh = Math.min(canvas.height - sy, (strip.height / stage.height) * canvas.height);
+  if (sh <= 1) return;
+  scoreBgCtx.clearRect(0, 0, scoreBg.width, scoreBg.height);
+  scoreBgCtx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, scoreBg.width, scoreBg.height);
+}
+renderer.setAfterPaint(() => {
+  capture.requestFrame();
+  updateScoreBackdrop(performance.now());
+});
 
 const els = {
   play: $('btn-play'),
