@@ -2,7 +2,7 @@ import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import writeXml from '@audio/musicxml';
 import JSZip from 'jszip';
 
-const NOTE_GRAY = '#787878';
+const NOTE_GRAY = '#9c9c9c';
 const NOTE_ACTIVE = '#000000';
 const COLOR_OPTIONS = {
   applyToNoteheads: true,
@@ -89,12 +89,16 @@ export function createScore() {
     return { top, bottom, height: bottom - top };
   }
 
-  function fitVertical() {
+  function fitVertical(maxHeight = Math.max(120, Math.round(window.innerHeight * 0.4))) {
     if (!container) return;
-    const metrics = measureVertical();
+    const strip = container.parentElement;
+    let metrics = measureVertical();
     if (!metrics) return;
+    const target = Math.min(maxHeight, Math.max(96, Math.round(metrics.height + 12)));
+    if (strip) strip.style.height = `${target}px`;
+    metrics = measureVertical();
     const box = container.getBoundingClientRect();
-    const offset = Math.max(0, (container.clientHeight - metrics.height) / 2);
+    const offset = Math.max(0, (box.height - metrics.height) / 2);
     container.scrollTop = Math.max(0, metrics.top - box.top - offset);
   }
 
@@ -132,11 +136,22 @@ export function createScore() {
     try {
       cursor.reset();
       cursor.show();
-      const beatsPerSecond = Math.max(1, bpm) / 60;
+      let prevQuarter = 0;
+      let seconds = 0;
+      let prevBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
       for (let guard = 0; guard < 20000; guard++) {
-        const stamp = cursor.Iterator?.currentTimeStamp;
-        cursorTimes.push((stamp ? stamp.RealValue : 0) / beatsPerSecond);
+        const stamp = cursor.Iterator?.CurrentEnrolledTimestamp || cursor.Iterator?.currentTimeStamp;
+        const quarter = (stamp ? stamp.RealValue : 0) * 4;
+        if (!Number.isFinite(quarter) || quarter > 10000) break;
+        const currentBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
+        if (quarter >= prevQuarter) {
+          seconds += ((quarter - prevQuarter) * 60) / Math.max(1, prevBpm);
+        }
+        prevQuarter = quarter;
+        if (seconds > 3600) break;
+        cursorTimes.push(seconds);
         if (cursor.Iterator?.EndReached) break;
+        prevBpm = currentBpm;
         cursor.next();
       }
       cursor.reset();
@@ -155,18 +170,19 @@ export function createScore() {
       await osmd.load(sanitized);
       bpm = nextBpm;
       applyRules();
-      osmd.Zoom = 0.55;
+      osmd.Zoom = 0.9;
       osmd.render();
+      const maxHeight = Math.max(120, Math.round(window.innerHeight * 0.4));
       const metrics = measureVertical();
-      if (metrics && container && metrics.height > container.clientHeight - 10) {
-        const factor = (container.clientHeight - 10) / metrics.height;
+      if (metrics && container && metrics.height > maxHeight - 16) {
+        const factor = (maxHeight - 16) / metrics.height;
         osmd.Zoom = Math.max(0.16, osmd.Zoom * factor);
         applyRules();
         osmd.render();
       }
       paintAllNotes();
       buildCursorTimes();
-      fitVertical();
+      fitVertical(maxHeight);
       loaded = true;
       lastError = '';
       scrollReady = false;
@@ -189,7 +205,7 @@ export function createScore() {
     }));
     const xml = writeXml(
       { parts: [{ name: 'Piano', notes, clef: 'grand' }] },
-      { bpm: song.bpm || 120, title: song.title || '', timeSignature: [4, 4], quantize: 16 }
+      { bpm: song.bpm || 120, title: song.title || '', timeSignature: [4, 4], quantize: 32 }
     );
     return loadXml(xml, song.bpm || 120);
   }
@@ -298,6 +314,7 @@ export function createScore() {
       container.replaceChildren();
       container.scrollLeft = 0;
       container.scrollTop = 0;
+      if (container.parentElement) container.parentElement.style.height = '';
     }
   }
 
