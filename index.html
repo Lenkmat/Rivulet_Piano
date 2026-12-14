@@ -34,6 +34,11 @@
       <span id="time-current" class="time">0:00</span>
       <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="播放进度" />
       <span id="time-total" class="time">0:00</span>
+      <div id="mode-pop" class="mode-pop" hidden role="tablist" aria-label="演奏模式">
+        <button type="button" data-mode="free" role="tab">自由演奏</button>
+        <button type="button" data-mode="auto" role="tab">自动演奏</button>
+        <button type="button" data-mode="rhythm" role="tab">音游模式</button>
+      </div>
     </div>
 
     <div class="top-actions">
@@ -159,7 +164,8 @@
               <p class="hint">用 USB 连接电钢琴，浏览器弹出权限时选择允许。请使用 Chrome 或 Edge。</p>
               <label class="lbl" for="midi-select">输入设备</label>
               <div class="row">
-                <select id="midi-select"><option value="*">全部设备</option></select>
+                <select id="midi-select" hidden><option value="*">全部设备</option></select>
+                <div class="cs" data-for="midi-select"></div>
                 <button id="btn-midi-refresh" type="button">刷新</button>
               </div>
               <p id="midi-status" class="status">正在查找设备…</p>
@@ -227,12 +233,13 @@
               <label class="lbl"><span>键盘位置上移</span><span id="lift-label">0</span></label>
               <input id="lift" type="range" min="0" max="160" value="0" />
               <label class="lbl" for="particle">粒子</label>
-              <select id="particle">
+              <select id="particle" hidden>
                 <option value="0">关闭</option>
                 <option value="1">轻柔</option>
                 <option value="2" selected>标准</option>
                 <option value="3">丰富</option>
               </select>
+              <div class="cs" data-for="particle"></div>
               <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
               <input id="flow" type="range" min="0" max="100" value="78" />
               <label class="chk"><input id="chk-labels" type="checkbox" checked /> 显示音名</label>
@@ -252,10 +259,22 @@
             <section class="settings-card">
               <h4>导出设置</h4>
               <label class="lbl" for="export-fps">导出帧数</label>
-              <select id="export-fps">
+              <select id="export-fps" hidden>
                 <option value="60">60 帧</option>
                 <option value="30">30 帧</option>
               </select>
+              <div class="cs" data-for="export-fps"></div>
+              <label class="lbl" for="export-particle">导出粒子强度</label>
+              <select id="export-particle" hidden>
+                <option value="current">跟随当前</option>
+                <option value="0">关闭</option>
+                <option value="1">轻柔</option>
+                <option value="2">标准</option>
+                <option value="3">丰富</option>
+              </select>
+              <div class="cs" data-for="export-particle"></div>
+              <label class="lbl"><span>导出辉光强度</span><span id="export-glow-label">100%</span></label>
+              <input id="export-glow" type="range" min="0" max="150" step="5" value="100" />
               <label class="chk"><input id="chk-export-audio" type="checkbox" checked /> 导出声音</label>
             </section>
 

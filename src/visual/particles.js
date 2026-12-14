@@ -2,9 +2,19 @@ import { rgba } from '../util.js';
 import { PALETTE } from './palette.js';
 
 const LEVEL = [0.42, 0.78, 1.15, 1.8];
-const CAP = 3200;
+const CAP = 4200;
+const FADE_LUT = Array.from({ length: 65 }, (_, index) => {
+  const alpha = index / 64;
+  const appear = Math.min(1, (1 - alpha) / 0.1);
+  return appear * Math.pow(alpha, 1.1);
+});
 
-function makeSprite(hex, hot) {
+function fadeOf(alpha) {
+  return FADE_LUT[Math.max(0, Math.min(64, Math.round(alpha * 64)))];
+}
+
+function makeSprite(hex, hot, particle) {
+  if (particle && particle.sprite) return particle.sprite;
   const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -12,29 +22,23 @@ function makeSprite(hex, hot) {
   const radius = size / 2;
   const glow = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
   if (hot) {
-    glow.addColorStop(0, 'rgba(255,255,255,0.72)');
-    glow.addColorStop(0.18, rgba(hex, 0.72));
-    glow.addColorStop(0.5, rgba(hex, 0.2));
+    glow.addColorStop(0, 'rgba(255,255,255,0.68)');
+    glow.addColorStop(0.18, rgba(hex, 0.68));
+    glow.addColorStop(0.5, rgba(hex, 0.18));
     glow.addColorStop(1, rgba(hex, 0));
   } else {
-    glow.addColorStop(0, rgba(hex, 0.62));
-    glow.addColorStop(0.34, rgba(hex, 0.26));
+    glow.addColorStop(0, rgba(hex, 0.56));
+    glow.addColorStop(0.34, rgba(hex, 0.22));
     glow.addColorStop(1, rgba(hex, 0));
   }
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
+  if (particle) particle.sprite = canvas;
   return canvas;
-}
-
-function fadeOf(alpha) {
-  const age = 1 - alpha;
-  const appear = Math.min(1, age / 0.1);
-  return appear * Math.pow(alpha, 1.5);
 }
 
 export function createParticles() {
   let palette = [PALETTE.accent];
-  const sprites = new Map();
   const alive = [];
   const pool = [];
 
@@ -42,20 +46,11 @@ export function createParticles() {
     palette = colors.length ? colors : [PALETTE.accent];
   }
 
-  function spriteFor(hex, hot) {
-    const key = `${hot ? 'h' : 's'}${hex}`;
-    let sprite = sprites.get(key);
-    if (sprite) return sprite;
-    if (sprites.size > 24) sprites.clear();
-    sprite = makeSprite(hex, hot);
-    sprites.set(key, sprite);
-    return sprite;
-  }
-
   function spawn(data) {
     if (alive.length >= CAP) return;
     const particle = pool.pop() || {};
     particle.hex = undefined;
+    particle.sprite = null;
     particle.spin = 0;
     particle.phase = 0;
     particle.grow = 0;
@@ -68,46 +63,50 @@ export function createParticles() {
     alive.push(particle);
   }
 
-  function emit({ x, y, hex, velocity = 0.6, scale = 1, flash = false }) {
+  function emit({ x, y, hex, velocity = 0.6, scale = 1, spread = 0, flash = false }) {
     const color = hex || palette[0] || PALETTE.accent;
+    const widthScale = Math.min(2.2, Math.max(1, spread / 14));
+    const area = scale * widthScale;
+    const inkSpread = spread || 16;
+    const moteSpread = spread || 12;
 
-    const wisps = Math.max(4, Math.round((7 + velocity * 4.5) * scale));
+    const wisps = Math.max(4, Math.round((7 + velocity * 4.5) * area));
     for (let i = 0; i < wisps; i++) {
       const lean = (Math.random() - 0.5) * 1.2;
-      const speed = 3.5 + Math.random() * 7;
+      const speed = 4 + Math.random() * 8;
       spawn({
         type: 'ink',
-        x: x + (Math.random() - 0.5) * 16,
+        x: x + (Math.random() - 0.5) * inkSpread,
         y: y - Math.random() * 7,
-        vx: Math.sin(lean) * speed * 0.45,
-        vy: -speed * (0.08 + Math.random() * 0.12),
-        life: 0.9 + Math.random() * 0.7,
+        vx: Math.sin(lean) * speed * 0.42,
+        vy: -speed * (0.1 + Math.random() * 0.14),
+        life: 1.2 + Math.random() * 0.9,
         hex: color,
         size: 4 + Math.random() * 5,
         grow: 4 + Math.random() * 5,
-        jitter: 18 + Math.random() * 14,
-        spin: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.4),
+        jitter: 16 + Math.random() * 12,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2
       });
     }
 
-    const motes = Math.max(8, Math.round((13 + velocity * 9) * scale));
+    const motes = Math.max(8, Math.round((13 + velocity * 9) * area));
     for (let i = 0; i < motes; i++) {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
-      const speed = 24 + Math.random() * 44 * (0.7 + velocity * 0.35);
+      const speed = 28 + Math.random() * 44 * (0.7 + velocity * 0.35);
       spawn({
         type: 'mote',
-        x: x + (Math.random() - 0.5) * 12,
+        x: x + (Math.random() - 0.5) * moteSpread * 0.9,
         y: y - Math.random() * 4,
-        vx: Math.cos(angle) * speed * 0.34,
+        vx: Math.cos(angle) * speed * 0.32,
         vy: Math.sin(angle) * speed,
-        life: 1.1 + Math.random() * 0.9,
+        life: 1.5 + Math.random() * 1.2,
         hex: color,
         size: 0.7 + Math.random() * 0.7,
-        jitter: 10 + Math.random() * 10,
-        spin: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.4),
+        jitter: 9 + Math.random() * 9,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2,
-        dim: 0.62
+        dim: 0.58
       });
     }
 
@@ -125,7 +124,7 @@ export function createParticles() {
     }
   }
 
-  function burst({ x, y, ci = 0, vel = 80, level = 1, big = false, hex }) {
+  function burst({ x, y, ci = 0, vel = 80, level = 1, big = false, hex, spread = 0 }) {
     const velocity = Math.max(0.25, Math.min(1, vel / 127));
     emit({
       x,
@@ -133,13 +132,14 @@ export function createParticles() {
       hex: hex || palette[ci % palette.length],
       velocity,
       scale: level * (big ? 1.18 : 1),
+      spread,
       flash: true
     });
   }
 
-  function puff({ x, y, hex, vel = 70 }) {
+  function puff({ x, y, hex, vel = 70, spread = 0 }) {
     const velocity = Math.max(0.25, Math.min(1, vel / 127));
-    emit({ x, y, hex, velocity, scale: 0.62, flash: false });
+    emit({ x, y, hex, velocity, scale: 0.62, spread, flash: false });
   }
 
   function miss({ x, y }) {
@@ -174,7 +174,7 @@ export function createParticles() {
     });
   }
 
-  function drift(particle, dt, curl, rise, drag) {
+  function drift(particle, dt, curl, rise, damp) {
     particle.phase += dt * (particle.spin || 3);
     particle.vx += Math.cos(particle.phase) * curl * dt;
     particle.vy += Math.sin(particle.phase * 1.37) * curl * 0.7 * dt;
@@ -186,17 +186,20 @@ export function createParticles() {
     const lift = particle.type === 'ink' ? 3 : 22;
     particle.vx -= (particle.x - particle.ox) * pull * dt;
     particle.vy -= (particle.y - (particle.oy - lift)) * pull * dt;
-    const damp = Math.exp(-dt * drag);
     particle.vx *= damp;
     particle.vy *= damp;
     particle.oy -= (particle.type === 'ink' ? 1.6 : 12) * dt;
   }
 
   function update(dt) {
+    const inkDamp = Math.exp(-dt * 1.0);
+    const moteDamp = Math.exp(-dt * 0.42);
+    const sparkDamp = Math.exp(-dt * 1.5);
     for (let i = alive.length - 1; i >= 0; i--) {
       const particle = alive[i];
       particle.life -= dt;
       if (particle.life <= 0) {
+        particle.sprite = null;
         pool.push(particle);
         alive[i] = alive[alive.length - 1];
         alive.pop();
@@ -204,12 +207,12 @@ export function createParticles() {
       }
       if (particle.type === 'spark') {
         particle.vy += 260 * dt;
-        particle.vx *= Math.exp(-dt * 1.5);
+        particle.vx *= sparkDamp;
       } else if (particle.type === 'ink') {
-        drift(particle, dt, 22, 2.4, 1.5);
-        particle.size = Math.min(16, particle.size + (particle.grow || 0) * dt);
+        drift(particle, dt, 22, 8, inkDamp);
+        particle.size = Math.min(18, particle.size + (particle.grow || 0) * dt);
       } else if (particle.type === 'mote') {
-        drift(particle, dt, 11, 17, 0.6);
+        drift(particle, dt, 11, 20, moteDamp);
       } else if (particle.type === 'flash') {
         particle.size += 26 * dt;
         particle.y += particle.vy * dt;
@@ -227,6 +230,7 @@ export function createParticles() {
   function draw(ctx) {
     ctx.save();
     ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = 'source-over';
     for (const particle of alive) {
       if (particle.type === 'mote') continue;
       const alpha = Math.max(0, particle.life / particle.max);
@@ -234,7 +238,6 @@ export function createParticles() {
       if (fade <= 0.01) continue;
       const color = colorOf(particle);
       if (particle.type === 'spark') {
-        ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = Math.min(0.6, alpha * 1.1);
         ctx.strokeStyle = color;
         ctx.lineWidth = particle.size;
@@ -243,21 +246,17 @@ export function createParticles() {
         ctx.lineTo(particle.x - particle.vx * 0.02, particle.y - particle.vy * 0.02);
         ctx.stroke();
       } else if (particle.type === 'ink') {
-        const sprite = spriteFor(color, false);
+        const sprite = makeSprite(color, false, particle);
         const size = particle.size * (0.85 + (1 - alpha) * 0.25);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = Math.min(0.2, fade * 0.24);
+        ctx.globalAlpha = Math.min(0.18, fade * 0.22);
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.12, fade * 0.14);
-        const glow = size * 0.7;
-        ctx.drawImage(sprite, particle.x - glow, particle.y - glow, glow * 2, glow * 2);
       } else if (particle.type === 'flash') {
-        const sprite = spriteFor(color, false);
+        const sprite = makeSprite(color, false, particle);
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = Math.min(0.2, fade * 0.22);
         const size = particle.size;
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
+        ctx.globalCompositeOperation = 'source-over';
       }
     }
     ctx.globalCompositeOperation = 'lighter';
@@ -267,16 +266,11 @@ export function createParticles() {
       const fade = fadeOf(alpha) * (particle.dim || 1);
       if (fade <= 0.01) continue;
       const color = colorOf(particle);
-      const sprite = spriteFor(color, true);
+      const sprite = makeSprite(color, true, particle);
       const core = Math.max(0.7, particle.size * 0.7);
       const halo = core * 2.1;
-      ctx.globalAlpha = Math.min(0.62, fade * 0.72);
+      ctx.globalAlpha = Math.min(0.6, fade * 0.7);
       ctx.drawImage(sprite, particle.x - halo, particle.y - halo, halo * 2, halo * 2);
-      ctx.globalAlpha = Math.min(0.58, fade * 0.66);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, core * 0.62, 0, Math.PI * 2);
-      ctx.fill();
       ctx.globalAlpha = Math.min(0.42, fade * 0.5);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -287,7 +281,11 @@ export function createParticles() {
   }
 
   function clear() {
-    while (alive.length) pool.push(alive.pop());
+    while (alive.length) {
+      const particle = alive.pop();
+      particle.sprite = null;
+      pool.push(particle);
+    }
   }
 
   return {

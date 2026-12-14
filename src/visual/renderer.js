@@ -36,6 +36,8 @@ export function createRenderer(canvas) {
   let layout = null;
   let lookAhead = 2.6;
   let particleLevel = 2;
+  let exportParticleLevel = null;
+  let exportGlow = 1;
   let darkness = 0.45;
   let blur = 0;
   let showLabels = true;
@@ -107,8 +109,12 @@ export function createRenderer(canvas) {
     layoutFrame(cssW, cssH);
   }
 
+  function activeLevel() {
+    return exportParticleLevel ?? particleLevel;
+  }
+
   function particleMul() {
-    return particles.multiplier(particleLevel);
+    return particles.multiplier(activeLevel());
   }
 
   function refreshGlow(midi, velocity, retrigger) {
@@ -158,6 +164,7 @@ export function createRenderer(canvas) {
       hex: smokeColor(midi),
       vel: velocity,
       level: particleMul(),
+      spread: key.w,
       big
     });
     energy = Math.min(1, energy + (big ? 0.4 : 0.14) + velocity / 620);
@@ -392,14 +399,14 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    ctx.globalAlpha = alpha * (0.1 + v * 0.06);
+    ctx.globalAlpha = alpha * (0.1 + v * 0.06) * exportGlow;
     ctx.fillStyle = color;
     ctx.shadowColor = rgba(color, 0.5);
-    ctx.shadowBlur = 12 + v * 10;
+    ctx.shadowBlur = (12 + v * 10) * exportGlow;
     if (roundRect(ctx, x - 1, y - 1, w + 2, h + 2, radius + 1)) ctx.fill();
 
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = alpha * (0.62 + v * 0.16);
+    ctx.globalAlpha = Math.min(1, alpha * (0.62 + v * 0.16) * (0.75 + exportGlow * 0.25));
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
     ctx.restore();
   }
@@ -456,11 +463,11 @@ export function createRenderer(canvas) {
 
   function drawHitLine() {
     ctx.save();
-    ctx.globalAlpha = 0.3 + energy * 0.45;
+    ctx.globalAlpha = (0.3 + energy * 0.45) * Math.min(1, exportGlow);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     ctx.shadowColor = rgba(PALETTE.accent, 0.85);
-    ctx.shadowBlur = 9 + energy * 16;
+    ctx.shadowBlur = (9 + energy * 16) * exportGlow;
     ctx.beginPath();
     ctx.moveTo(0, hitY + 0.5);
     ctx.lineTo(width, hitY + 0.5);
@@ -588,17 +595,18 @@ export function createRenderer(canvas) {
     if (liveNotes.length > 80) {
       liveNotes = liveNotes.filter((note) => note.end == null || now - note.end < lookAhead + 0.6);
     }
-    if (particleLevel > 0 && layout) {
+    if (activeLevel() > 0 && layout) {
       const rate = dt * 5 * particleMul();
       const seed = (midi, vel) => {
         if (Math.random() > rate) return;
         const key = layout.byMidi[clamp(midi, 21, 108)];
         if (!key) return;
         particles.puff({
-          x: key.x + key.w / 2 + (Math.random() - 0.5) * key.w * 0.3,
+          x: key.x + key.w / 2,
           y: hitY,
           hex: smokeColor(midi),
-          vel
+          vel,
+          spread: key.w * 0.9
         });
       };
       for (const [midi, vel] of liveHolds) seed(midi, vel || 80);
@@ -717,6 +725,10 @@ export function createRenderer(canvas) {
     },
     setParticleLevel(level) {
       particleLevel = clamp(level | 0, 0, 3);
+    },
+    setExportEffects(effects = {}) {
+      exportParticleLevel = effects.particle == null ? null : clamp(effects.particle | 0, 0, 3);
+      exportGlow = clamp(effects.glow ?? 1, 0, 1.5);
     },
     setDarkness(value) {
       darkness = clamp(value, 0, 0.85);

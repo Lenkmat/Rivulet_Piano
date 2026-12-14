@@ -9,6 +9,7 @@ import { parseMidi } from './midi/parse.js';
 import { encodeMidi } from './midi/write.js';
 import { downloadBlob, formatBytes, formatTime, safeName } from './util.js';
 import { createRenderer } from './visual/renderer.js';
+import { initCustomSelects, refreshCustomSelect } from './ui/select.js';
 
 const STORE = 'rivulet-piano-settings-v2';
 const defaults = {
@@ -26,6 +27,8 @@ const defaults = {
   grid: true,
   exportFps: 60,
   exportAudio: true,
+  exportParticle: 'current',
+  exportGlow: 100,
   mode: 'free',
   loop: false,
   drums: false,
@@ -65,6 +68,10 @@ const els = {
   grid: $('chk-grid'),
   exportFps: $('export-fps'),
   exportAudio: $('chk-export-audio'),
+  exportParticle: $('export-particle'),
+  exportGlow: $('export-glow'),
+  exportGlowLabel: $('export-glow-label'),
+  modePop: $('mode-pop'),
   speed: $('speed'),
   speedLabel: $('speed-label'),
   volume: $('volume'),
@@ -260,6 +267,9 @@ function applySettings() {
   els.grid.checked = settings.grid;
   els.exportFps.value = String(settings.exportFps);
   els.exportAudio.checked = settings.exportAudio;
+  els.exportParticle.value = settings.exportParticle;
+  els.exportGlow.value = String(settings.exportGlow);
+  els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
   for (const button of els.modes) button.classList.toggle('active', button.dataset.mode === settings.mode);
 }
 
@@ -281,6 +291,9 @@ function sync() {
   const exporting = exportPhase != null || pendingVideo != null;
   els.play.dataset.state = playing ? 'pause' : 'play';
   els.play.setAttribute('aria-label', playing ? '暂停' : '播放');
+  for (const button of els.modePop.querySelectorAll('button')) {
+    button.classList.toggle('active', button.dataset.mode === settings.mode);
+  }
   els.rec.textContent = engine.isRecording() ? '停止录音' : '录制演奏';
   els.rec.classList.toggle('primary', engine.isRecording());
   els.topRec.classList.toggle('recording', engine.isRecording());
@@ -421,6 +434,7 @@ function fillDevices() {
   }
   if ([...els.midi.options].some((option) => option.value === current)) els.midi.value = current;
   selectedId = els.midi.value || '*';
+  refreshCustomSelect('midi-select');
   if (!count) els.midiStatus.textContent = '没有检测到电钢琴';
 }
 
@@ -529,6 +543,10 @@ async function exportSongVideo() {
     suspended = true;
     renderer.beginExport();
     capturing = true;
+    renderer.setExportEffects({
+      particle: settings.exportParticle === 'current' ? settings.particle : Number(settings.exportParticle),
+      glow: settings.exportGlow / 100
+    });
     renderer.prepareExport(song);
     const saved = await encodeSongVideo({
       song,
@@ -549,6 +567,7 @@ async function exportSongVideo() {
   } catch (error) {
     toast(error?.message || '导出失败');
   } finally {
+    renderer.setExportEffects({});
     releaseHold();
     if (capturing) renderer.endCapture();
     renderer.beginRun(engine.getSong(), engine.getSongTime());
@@ -714,6 +733,7 @@ function renderVoiceCards() {
 function bindControls() {
   bindPointer();
   bindKeys();
+  initCustomSelects(document);
   $('btn-collapse').onclick = () => {
     closeSettings();
     document.body.classList.add('chrome-hidden');
@@ -740,6 +760,28 @@ function bindControls() {
       if (card.dataset.voice === settings.voice) return;
       els.voice.value = card.dataset.voice;
       els.voice.dispatchEvent(new Event('change'));
+    };
+  }
+  let modePopTimer = 0;
+  function showModePop() {
+    clearTimeout(modePopTimer);
+    if (exportPhase) return;
+    const rect = els.seek.getBoundingClientRect();
+    els.modePop.style.left = `${rect.left + rect.width / 2}px`;
+    els.modePop.hidden = false;
+  }
+  function hideModePop() {
+    clearTimeout(modePopTimer);
+    modePopTimer = setTimeout(() => { els.modePop.hidden = true; }, 240);
+  }
+  els.seek.addEventListener('pointerenter', showModePop);
+  els.seek.addEventListener('pointerleave', hideModePop);
+  els.modePop.addEventListener('pointerenter', () => clearTimeout(modePopTimer));
+  els.modePop.addEventListener('pointerleave', hideModePop);
+  for (const button of els.modePop.querySelectorAll('button')) {
+    button.onclick = () => {
+      setMode(button.dataset.mode);
+      els.modePop.hidden = true;
     };
   }
   els.topImport.onclick = () => $('file-midi').click();
@@ -906,6 +948,15 @@ function bindControls() {
   };
   els.exportAudio.onchange = () => {
     settings.exportAudio = els.exportAudio.checked;
+    saveSettings();
+  };
+  els.exportParticle.onchange = () => {
+    settings.exportParticle = els.exportParticle.value;
+    saveSettings();
+  };
+  els.exportGlow.oninput = () => {
+    settings.exportGlow = Number(els.exportGlow.value);
+    els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
     saveSettings();
   };
   els.video.onclick = () => toggleVideo();

@@ -737,6 +737,95 @@ body.chrome-hidden #btn-open { display: block; }
 #export-actions[hidden] { display: none; }
 #export-actions button { flex: 1; }
 
+/* custom select (native select is kept hidden as state holder) */
+.cs { position: relative; width: 100%; }
+.cs-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.cs-trigger:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.cs-trigger.open { border-color: var(--accent); }
+.cs-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-arrow {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+.cs-trigger.open .cs-arrow { transform: rotate(180deg); }
+.cs-menu {
+  position: fixed;
+  z-index: 150;
+  margin: 0;
+  padding: 5px;
+  max-height: 260px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  background: rgba(14, 16, 21, 0.86);
+  backdrop-filter: blur(22px) saturate(120%);
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  animation: fade-in 0.16s ease both;
+}
+.cs-menu[hidden] { display: none; }
+.cs-option {
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.cs-option:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); }
+.cs-option.active { background: var(--accent); color: #fff; }
+
+/* mode tabs on progress hover */
+.mode-pop {
+  position: fixed;
+  z-index: 90;
+  top: 58px;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(14, 16, 21, 0.82);
+  backdrop-filter: blur(22px) saturate(120%);
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  animation: fade-in 0.18s ease both;
+}
+.mode-pop[hidden] { display: none; }
+.mode-pop button {
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mode-pop button:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.mode-pop button.active { background: var(--accent); color: #fff; }
+
 @keyframes page-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
