@@ -12,5 +12,10 @@
   "devDependencies": {
     "mp4-muxer": "^5.2.2",
     "vite": "^6.3.5"
+  },
+  "dependencies": {
+    "@audio/musicxml": "^0.2.0",
+    "jszip": "^3.10.2",
+    "opensheetmusicdisplay": "^3.0.0"
   }
 }

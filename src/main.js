@@ -27,6 +27,8 @@ const defaults = {
   grid: true,
   exportFps: 60,
   exportAudio: true,
+  score: false,
+  scoreMode: 'manual',
   exportParticle: 'current',
   exportGlow: 100,
   mode: 'free',
@@ -41,6 +43,17 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const engine = createEngine();
 const renderer = createRenderer(canvas);
+let score = null;
+function ensureScore() {
+  if (!score) {
+    return import('./score/score.js').then(({ createScore }) => {
+      score = createScore();
+      score.init($('score-container'));
+      return score;
+    });
+  }
+  return Promise.resolve(score);
+}
 const capture = createVideoCapture(canvas, () => engine.tapAudio());
 renderer.setAfterPaint(() => capture.requestFrame());
 
@@ -72,6 +85,14 @@ const els = {
   exportGlow: $('export-glow'),
   exportGlowLabel: $('export-glow-label'),
   modePop: $('mode-pop'),
+  scoreStrip: $('score-strip'),
+  scoreContainer: $('score-container'),
+  scoreEmpty: $('score-empty'),
+  chkScore: $('chk-score'),
+  scoreMode: $('score-mode'),
+  scoreStatus: $('score-status'),
+  scoreUpload: $('btn-score-upload'),
+  scoreClear: $('btn-score-clear'),
   speed: $('speed'),
   speedLabel: $('speed-label'),
   volume: $('volume'),
@@ -129,6 +150,7 @@ renderer.onFrame((dt) => {
   if (frameAcc < 0.1) return;
   frameAcc = 0;
   updateSeek();
+  if (score) score.update(engine.getSongTime());
 });
 
 engine.on('seek', (time) => {
@@ -267,6 +289,9 @@ function applySettings() {
   els.grid.checked = settings.grid;
   els.exportFps.value = String(settings.exportFps);
   els.exportAudio.checked = settings.exportAudio;
+  els.chkScore.checked = settings.score;
+  els.scoreMode.value = settings.scoreMode;
+  els.scoreStrip.hidden = !settings.score;
   els.exportParticle.value = settings.exportParticle;
   els.exportGlow.value = String(settings.exportGlow);
   els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
@@ -304,6 +329,16 @@ function sync() {
   els.exportVideo.disabled = videoMode != null || exporting;
   els.songClear.disabled = !song || exporting;
   $('welcome').hidden = !!song;
+  els.scoreStrip.hidden = !settings.score;
+  if (settings.score && song) {
+    if (settings.scoreMode === 'auto' && !(score && score.isLoaded())) {
+      ensureScore().then((instance) => instance.fromSong(song)).then((ok) => {
+        els.scoreEmpty.hidden = ok;
+        els.scoreStatus.textContent = ok ? `已自动识别《${song.title}》的谱表（仅作参考）` : `自动识别失败${score && score.error() ? '：' + score.error() : ''}，可改为自行上传谱面`;
+      });
+    }
+    els.scoreEmpty.hidden = !!(score && score.isLoaded());
+  }
   els.exportFps.disabled = exporting;
   els.exportAudio.disabled = exporting;
   const titleText = song ? song.title : 'Rivulet Piano';
@@ -357,6 +392,7 @@ function loadSong(song, filename) {
   if (fallback && isGenericTitle(song.title)) song.title = fallback;
   if (!song.title) song.title = '未命名曲目';
   if (!song.author) song.author = song.composer || '';
+  if (score) score.clear();
   engine.load(song);
   if (!song.notes.length) toast('没有可演奏的音符。如果这是打击乐，勾选包含打击乐后再试');
   else if (settings.mode === 'free') setMode('auto');
@@ -377,6 +413,7 @@ function clearSong() {
   if (exportPhase) return;
   lastBuffer = null;
   lastName = '';
+  if (score) score.clear();
   engine.stop();
   engine.load(null);
   if (settings.mode !== 'free') setMode('free');
@@ -958,6 +995,49 @@ function bindControls() {
     settings.exportGlow = Number(els.exportGlow.value);
     els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
     saveSettings();
+  };
+  els.chkScore.onchange = () => {
+    settings.score = els.chkScore.checked;
+    els.scoreStrip.hidden = !settings.score;
+    if (settings.score && settings.scoreMode === 'auto' && engine.getSong()) {
+      ensureScore().then((instance) => instance.fromSong(engine.getSong()));
+    }
+    saveSettings();
+    sync();
+  };
+  els.scoreMode.onchange = () => {
+    settings.scoreMode = els.scoreMode.value;
+    if (score) score.clear();
+    if (settings.scoreMode === 'auto' && engine.getSong() && settings.score) {
+      ensureScore().then((instance) => instance.fromSong(engine.getSong())).then((ok) => {
+        els.scoreEmpty.hidden = ok;
+        els.scoreStatus.textContent = ok ? '已自动识别谱表（仅作参考）' : '自动识别失败，可改为自行上传谱面';
+      });
+    } else {
+      els.scoreEmpty.hidden = false;
+      els.scoreStatus.textContent = '支持 MusicXML / MXL；默认由你上传谱面';
+    }
+    saveSettings();
+  };
+  els.scoreUpload.onclick = () => $('file-score').click();
+  $('file-score').onchange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    els.scoreStatus.textContent = '正在读取谱面…';
+    const ok = await (await ensureScore()).fromFile(file);
+    els.scoreEmpty.hidden = ok;
+    if (ok && settings.scoreMode === 'auto') {
+      settings.scoreMode = 'manual';
+      els.scoreMode.value = 'manual';
+      saveSettings();
+    }
+    els.scoreStatus.textContent = ok ? `已载入 ${file.name}` : '谱面读取失败，请使用 MusicXML / MXL';
+  };
+  els.scoreClear.onclick = () => {
+    if (score) score.clear();
+    els.scoreEmpty.hidden = false;
+    els.scoreStatus.textContent = '已清除谱面';
   };
   els.video.onclick = () => toggleVideo();
   els.exportVideo.onclick = () => exportSongVideo();

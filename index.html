@@ -70,6 +70,11 @@
     </div>
   </header>
 
+  <div id="score-strip" hidden>
+    <div id="score-container"></div>
+    <p id="score-empty">自行上传 MusicXML（.musicxml / .mxl）谱面，或在设置中启用自动识别</p>
+  </div>
+
   <div id="welcome">
     <p class="welcome-title">Rivulet Piano</p>
     <p class="welcome-sub">在浏览器里演奏与观看的钢琴视觉现场</p>
@@ -246,6 +251,21 @@
               <label class="chk"><input id="chk-grid" type="checkbox" checked /> 背景线</label>
             </section>
 
+            <section class="settings-card">
+              <h4>谱表</h4>
+              <label class="chk"><input id="chk-score" type="checkbox" /> 显示谱表</label>
+              <label class="lbl" for="score-mode">谱表来源</label>
+              <select id="score-mode" hidden>
+                <option value="manual" selected>自行上传</option>
+                <option value="auto">自动识别</option>
+              </select>
+              <div class="cs" data-for="score-mode"></div>
+              <div class="row">
+                <button id="btn-score-upload" type="button">上传谱面文件</button>
+                <button id="btn-score-clear" type="button">清除</button>
+              </div>
+              <p id="score-status" class="status">支持 MusicXML / MXL；默认由你上传谱面</p>
+            </section>
             <section class="settings-card wide">
               <h4>提示</h4>
               <p class="hint">背景图会自动模糊并压暗；键盘上移可以给舞台留出更多空间。所有调整会立即生效，关闭设置即可查看。</p>
@@ -337,6 +357,7 @@
   <div id="dropmask" hidden>松开即可导入 MIDI 或背景图片</div>
   <input id="file-midi" type="file" accept=".mid,.midi,audio/midi" hidden />
   <input id="file-bg" type="file" accept="image/*" hidden />
+  <input id="file-score" type="file" accept=".musicxml,.mxl,application/vnd.recordare.musicxml+xml" hidden />
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
