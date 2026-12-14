@@ -146,17 +146,18 @@ renderer.setPlayingGetter(() => engine.isPlaying());
 renderer.setTimeGetter(() => engine.getSongTime());
 renderer.setNowGetter(() => engine.now());
 renderer.onFrame((dt) => {
+  if (score) score.update(engine.getSongTime(), dt);
   frameAcc += dt;
   if (frameAcc < 0.1) return;
   frameAcc = 0;
   updateSeek();
-  if (score) score.update(engine.getSongTime());
 });
 
 engine.on('seek', (time) => {
   const song = engine.getSong();
   renderer.setSong(song);
   renderer.beginRun(song, time);
+  if (score) score.reset();
   updateSeek();
 });
 engine.on('state', () => sync());

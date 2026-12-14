@@ -833,26 +833,37 @@ body.chrome-hidden #btn-open { display: block; }
   top: 64px;
   left: 0;
   right: 0;
-  height: 156px;
+  height: 152px;
   overflow: hidden;
-  background: rgba(6, 7, 10, 0.42);
-  border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   pointer-events: none;
   animation: fade-in 0.25s ease both;
 }
+#score-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 7, 10, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+  pointer-events: none;
+}
 #score-strip[hidden] { display: none; }
 #score-container {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  scroll-behavior: auto;
 }
 #score-container svg {
   filter: grayscale(1) invert(1) brightness(1.2);
 }
 #score-empty {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: grid;
   place-items: center;
@@ -944,7 +955,7 @@ body.chrome-hidden #btn-open { display: block; }
   .icon-btn { width: 30px; height: 30px; }
   .play-btn { width: 36px; height: 36px; }
   #welcome { top: 56px; bottom: calc(20vh + 14px); }
-  #score-strip { top: 56px; height: 130px; }
+  #score-strip { top: 56px; height: 120px; }
   .welcome-title { font-size: 38px; }
   .welcome-actions { width: min(230px, 100%); flex-direction: column; }
   .volume { display: none; }
