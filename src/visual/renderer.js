@@ -411,22 +411,22 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    ctx.globalAlpha = alpha * (0.16 + v * 0.08) * exportGlow * effectScale;
+    ctx.globalAlpha = alpha * (0.3 + v * 0.1) * exportGlow * effectScale;
     ctx.fillStyle = color;
     ctx.shadowColor = rgba(color, 0.72);
-    ctx.shadowBlur = (18 + v * 12) * exportGlow * (0.6 + effectScale * 0.4);
-    if (roundRect(ctx, x - 1, y - 1, w + 2, h + 2, radius + 1)) ctx.fill();
+    ctx.shadowBlur = (14 + v * 9) * exportGlow * (0.6 + effectScale * 0.4);
+    if (roundRect(ctx, x - 0.5, y - 0.5, w + 1, h + 1, radius + 0.5)) ctx.fill();
 
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = Math.min(1, alpha * (0.68 + v * 0.16) * (0.75 + exportGlow * 0.25));
+    ctx.globalAlpha = Math.min(1, alpha * (0.88 + v * 0.1) * (0.75 + exportGlow * 0.25));
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
 
     if (hot) {
       ctx.shadowColor = 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = (14 + v * 12) * exportGlow * (0.6 + effectScale * 0.4);
-      ctx.globalAlpha = Math.min(1, alpha * (0.55 + v * 0.25));
+      ctx.shadowBlur = (10 + v * 8) * exportGlow * (0.6 + effectScale * 0.4);
+      ctx.globalAlpha = Math.min(1, alpha * (0.75 + v * 0.2));
       ctx.fillStyle = '#ffffff';
-      if (roundRect(ctx, x + 0.8, y + 0.8, Math.max(1, w - 1.6), Math.max(1, h - 1.6), radius)) ctx.fill();
+      if (roundRect(ctx, x + 0.6, y + 0.6, Math.max(1, w - 1.2), Math.max(1, h - 1.2), radius)) ctx.fill();
     }
     ctx.restore();
   }
@@ -547,73 +547,56 @@ export function createRenderer(canvas) {
   }
 
   function drawResult() {
-    const fade = Math.min(1, result.age * 2.2);
-    const enter = 1 - Math.pow(1 - fade, 3);
-    const bounce = Math.sin(Math.min(1, result.age / 0.55) * Math.PI) * 0.018;
-    const scale = 0.92 + enter * 0.08 + bounce;
-    const cardW = Math.min(480, width * 0.72);
-    const cardH = result.kind === 'rhythm' ? 246 : 132;
-    const x = (width - cardW) / 2;
-    const y = hitY * 0.26;
+    const fade = Math.min(1, result.age * 1.8);
+    const ease = 1 - Math.pow(1 - fade, 3);
     const cx = width / 2;
-    const cy = y + cardH / 2;
+    const cy = hitY * 0.32;
+    const scale = 0.94 + ease * 0.06;
 
     ctx.save();
-    ctx.globalAlpha = fade;
-    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, cardW * 0.72);
-    glow.addColorStop(0, rgba(PALETTE.accent, 0.16));
-    glow.addColorStop(0.55, rgba(PALETTE.accent, 0.06));
+    ctx.globalAlpha = ease;
+    const veil = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, hitY) * 0.72);
+    veil.addColorStop(0, 'rgba(6,7,10,0.55)');
+    veil.addColorStop(0.5, 'rgba(6,7,10,0.26)');
+    veil.addColorStop(1, 'rgba(6,7,10,0)');
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, width, height);
+
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 300);
+    glow.addColorStop(0, rgba(PALETTE.accent, 0.22));
+    glow.addColorStop(0.45, rgba(PALETTE.accentSoft, 0.08));
     glow.addColorStop(1, rgba(PALETTE.accent, 0));
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 60, y - 60, cardW + 120, cardH + 120);
+    ctx.fillRect(cx - 320, cy - 220, 640, 440);
 
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
-    ctx.translate(-cx, -cy);
-    const fill = ctx.createLinearGradient(0, y, 0, y + cardH);
-    fill.addColorStop(0, 'rgba(18,21,28,0.94)');
-    fill.addColorStop(1, 'rgba(9,11,16,0.88)');
-    ctx.fillStyle = fill;
-    if (roundRect(ctx, x, y, cardW, cardH, 18)) {
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    if (result.age < 0.9) {
-      const sweep = (result.age / 0.9) * 1.4 - 0.2;
-      ctx.save();
-      if (roundRect(ctx, x, y, cardW, cardH, 18)) ctx.clip();
-      const shimmer = ctx.createLinearGradient(x + sweep * cardW - 70, 0, x + sweep * cardW + 70, 0);
-      shimmer.addColorStop(0, 'rgba(255,255,255,0)');
-      shimmer.addColorStop(0.5, 'rgba(255,255,255,0.09)');
-      shimmer.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = shimmer;
-      ctx.fillRect(x, y, cardW, cardH);
-      ctx.restore();
-    }
-
-    const line = Math.min(1, result.age / 0.65);
-    ctx.fillStyle = rgba(PALETTE.accent, 0.85);
-    if (roundRect(ctx, x + 18, y + 10, (cardW - 36) * line, 2, 1)) ctx.fill();
-
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '500 36px Georgia, "Songti SC", "Noto Serif SC", serif';
     ctx.fillStyle = PALETTE.text;
-    ctx.font = '600 26px Georgia, "Songti SC", "Noto Serif SC", serif';
-    ctx.fillText(result.kind === 'rhythm' ? '判定完成' : '演奏完成', cx, y + 48);
+    ctx.fillText(result.kind === 'rhythm' ? '判定完成' : '演奏完成', 0, -26);
+
+    const line = 170 * Math.min(1, result.age / 0.7);
+    const accent = ctx.createLinearGradient(-line, 0, line, 0);
+    accent.addColorStop(0, rgba(PALETTE.accent, 0));
+    accent.addColorStop(0.5, rgba(PALETTE.accent, 0.95));
+    accent.addColorStop(1, rgba(PALETTE.accent, 0));
+    ctx.fillStyle = accent;
+    ctx.fillRect(-line, 2, line * 2, 1);
+
+    ctx.font = '15px Georgia, "Songti SC", "Noto Serif SC", serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.66)';
+    ctx.fillText(songRef?.title || '', 0, 32);
+
     if (result.kind === 'rhythm') {
-      ctx.font = '700 42px Oxanium, sans-serif';
-      ctx.fillStyle = PALETTE.accent;
-      ctx.fillText(`${accuracy().toFixed(2)}%`, cx, y + 106);
-      ctx.font = '14px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
-      ctx.fillText(`分数 ${score}    最高连击 ${maxCombo}`, cx, y + 150);
-      ctx.fillText(`PERFECT ${counts.perfect}   GREAT ${counts.great}   GOOD ${counts.good}   MISS ${counts.miss}`, cx, y + 186);
-    } else if (songRef) {
-      ctx.font = '16px Georgia, "Songti SC", serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.fillText(songRef.title, cx, y + 94);
+      ctx.font = '700 40px Oxanium, sans-serif';
+      ctx.fillStyle = PALETTE.accentSoft;
+      ctx.fillText(`${accuracy().toFixed(2)}%`, 0, 72);
+      ctx.font = '13px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.58)';
+      ctx.fillText(`分数 ${score}    最高连击 ${maxCombo}`, 0, 104);
+      ctx.fillText(`PERFECT ${counts.perfect}   GREAT ${counts.great}   GOOD ${counts.good}   MISS ${counts.miss}`, 0, 126);
     }
     ctx.restore();
   }
@@ -912,6 +895,15 @@ export function createRenderer(canvas) {
     },
     showResult(kind) {
       result = { kind, age: 0 };
+      particles.burst({
+        x: width / 2,
+        y: hitY * 0.32,
+        hex: PALETTE.accentSoft,
+        vel: 92,
+        level: particleMul() * 0.75,
+        spread: 140,
+        flash: true
+      });
     }
   };
 }
