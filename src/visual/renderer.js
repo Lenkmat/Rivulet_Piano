@@ -26,7 +26,6 @@ export function createRenderer(canvas) {
   let width = 1;
   let height = 1;
   let keyH = 180;
-  let keyLift = 0;
   let hitY = 400;
   let recording = false;
   let pixelBudget = 2560 * 1440;
@@ -84,11 +83,10 @@ export function createRenderer(canvas) {
   function layoutFrame(nextWidth, nextHeight) {
     width = Math.max(1, nextWidth);
     height = Math.max(1, nextHeight);
-    const lift = Math.max(0, Math.min(keyLift, height * 0.22));
-    const room = Math.max(1, height - lift);
+    const room = Math.max(1, height);
     keyH = clamp(room * 0.19, 86, 190);
     if (room - keyH < 100) keyH = Math.max(72, room - 100);
-    hitY = Math.max(48, height - keyH - lift);
+    hitY = Math.max(48, height - keyH);
     layout = createLayout(width, 0);
     vignette = null;
     stillBg = null;
@@ -405,7 +403,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawBar(x, y, w, h, midi, velocity, alpha = 1) {
+  function drawBar(x, y, w, h, midi, velocity, alpha = 1, hot = false) {
     if (h < 2 || w < 2) return;
     const color = noteColor(midi);
     const v = clamp(velocity / 127, 0, 1);
@@ -413,15 +411,23 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    ctx.globalAlpha = alpha * (0.1 + v * 0.06) * exportGlow * effectScale;
+    ctx.globalAlpha = alpha * (0.16 + v * 0.08) * exportGlow * effectScale;
     ctx.fillStyle = color;
-    ctx.shadowColor = rgba(color, 0.5);
-    ctx.shadowBlur = (12 + v * 10) * exportGlow * (0.6 + effectScale * 0.4);
+    ctx.shadowColor = rgba(color, 0.72);
+    ctx.shadowBlur = (18 + v * 12) * exportGlow * (0.6 + effectScale * 0.4);
     if (roundRect(ctx, x - 1, y - 1, w + 2, h + 2, radius + 1)) ctx.fill();
 
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = Math.min(1, alpha * (0.62 + v * 0.16) * (0.75 + exportGlow * 0.25));
+    ctx.globalAlpha = Math.min(1, alpha * (0.68 + v * 0.16) * (0.75 + exportGlow * 0.25));
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
+
+    if (hot) {
+      ctx.shadowColor = 'rgba(255,255,255,0.9)';
+      ctx.shadowBlur = (14 + v * 12) * exportGlow * (0.6 + effectScale * 0.4);
+      ctx.globalAlpha = Math.min(1, alpha * (0.55 + v * 0.25));
+      ctx.fillStyle = '#ffffff';
+      if (roundRect(ctx, x + 0.8, y + 0.8, Math.max(1, w - 1.6), Math.max(1, h - 1.6), radius)) ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -445,7 +451,7 @@ export function createRenderer(canvas) {
         bottom = Math.min(bottom, hitY + 10);
       }
       if (bottom <= 0 || top >= hitY) continue;
-      drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha);
+      drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, songTime >= note.start && songTime <= note.end);
     }
   }
 
@@ -462,7 +468,7 @@ export function createRenderer(canvas) {
       const bottom = note.end == null ? hitY : hitY - age * px;
       const top = bottom - dur * px;
       if (bottom < 0) continue;
-      drawBar(box.x, top, box.w, bottom - top, note.midi, note.vel, 1);
+      drawBar(box.x, top, box.w, bottom - top, note.midi, note.vel, 1, note.end == null || now <= note.end);
     }
   }
 
@@ -541,36 +547,73 @@ export function createRenderer(canvas) {
   }
 
   function drawResult() {
-    const alpha = Math.min(1, result.age * 2.2);
+    const fade = Math.min(1, result.age * 2.2);
+    const enter = 1 - Math.pow(1 - fade, 3);
+    const bounce = Math.sin(Math.min(1, result.age / 0.55) * Math.PI) * 0.018;
+    const scale = 0.92 + enter * 0.08 + bounce;
     const cardW = Math.min(480, width * 0.72);
     const cardH = result.kind === 'rhythm' ? 246 : 132;
     const x = (width - cardW) / 2;
     const y = hitY * 0.26;
+    const cx = width / 2;
+    const cy = y + cardH / 2;
+
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(10,12,16,0.82)';
-    if (roundRect(ctx, x, y, cardW, cardH, 16)) {
+    ctx.globalAlpha = fade;
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, cardW * 0.72);
+    glow.addColorStop(0, rgba(PALETTE.accent, 0.16));
+    glow.addColorStop(0.55, rgba(PALETTE.accent, 0.06));
+    glow.addColorStop(1, rgba(PALETTE.accent, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 60, y - 60, cardW + 120, cardH + 120);
+
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.translate(-cx, -cy);
+    const fill = ctx.createLinearGradient(0, y, 0, y + cardH);
+    fill.addColorStop(0, 'rgba(18,21,28,0.94)');
+    fill.addColorStop(1, 'rgba(9,11,16,0.88)');
+    ctx.fillStyle = fill;
+    if (roundRect(ctx, x, y, cardW, cardH, 18)) {
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+
+    if (result.age < 0.9) {
+      const sweep = (result.age / 0.9) * 1.4 - 0.2;
+      ctx.save();
+      if (roundRect(ctx, x, y, cardW, cardH, 18)) ctx.clip();
+      const shimmer = ctx.createLinearGradient(x + sweep * cardW - 70, 0, x + sweep * cardW + 70, 0);
+      shimmer.addColorStop(0, 'rgba(255,255,255,0)');
+      shimmer.addColorStop(0.5, 'rgba(255,255,255,0.09)');
+      shimmer.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shimmer;
+      ctx.fillRect(x, y, cardW, cardH);
+      ctx.restore();
+    }
+
+    const line = Math.min(1, result.age / 0.65);
+    ctx.fillStyle = rgba(PALETTE.accent, 0.85);
+    if (roundRect(ctx, x + 18, y + 10, (cardW - 36) * line, 2, 1)) ctx.fill();
+
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.text;
-    ctx.font = '600 26px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(result.kind === 'rhythm' ? '判定完成' : '演奏完成', width / 2, y + 46);
+    ctx.font = '600 26px Georgia, "Songti SC", "Noto Serif SC", serif';
+    ctx.fillText(result.kind === 'rhythm' ? '判定完成' : '演奏完成', cx, y + 48);
     if (result.kind === 'rhythm') {
       ctx.font = '700 42px Oxanium, sans-serif';
       ctx.fillStyle = PALETTE.accent;
-      ctx.fillText(`${accuracy().toFixed(2)}%`, width / 2, y + 104);
+      ctx.fillText(`${accuracy().toFixed(2)}%`, cx, y + 106);
       ctx.font = '14px "Noto Sans SC", "Microsoft YaHei", sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.78)';
-      ctx.fillText(`分数 ${score}    最高连击 ${maxCombo}`, width / 2, y + 148);
-      ctx.fillText(`PERFECT ${counts.perfect}   GREAT ${counts.great}   GOOD ${counts.good}   MISS ${counts.miss}`, width / 2, y + 184);
+      ctx.fillText(`分数 ${score}    最高连击 ${maxCombo}`, cx, y + 150);
+      ctx.fillText(`PERFECT ${counts.perfect}   GREAT ${counts.great}   GOOD ${counts.good}   MISS ${counts.miss}`, cx, y + 186);
     } else if (songRef) {
-      ctx.font = '16px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.68)';
-      ctx.fillText(songRef.title, width / 2, y + 92);
+      ctx.font = '16px Georgia, "Songti SC", serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillText(songRef.title, cx, y + 94);
     }
     ctx.restore();
   }
@@ -759,10 +802,6 @@ export function createRenderer(canvas) {
     },
     setShowGrid(value) {
       showGrid = !!value;
-    },
-    setKeyLift(value) {
-      keyLift = clamp(value, 0, 180);
-      resize();
     },
     setSong(song) {
       songRef = song;

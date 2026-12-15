@@ -135,26 +135,6 @@ function paintWhiteLit(ctx, key, opts) {
   ctx.fillRect(x, keyTop - 30, w, 30);
   ctx.restore();
 
-  ctx.save();
-  whitePath(ctx, x, keyTop, w, keyH);
-  ctx.clip();
-  ctx.globalAlpha = level;
-  const spill = cachedGradient(ctx, key, 'spill', keyTop, keyTop + keyH * 0.38, (gradient) => {
-    gradient.addColorStop(0, 'rgba(255,255,255,0.62)');
-    gradient.addColorStop(0.18, rgba(color, 0.6));
-    gradient.addColorStop(0.62, rgba(color, 0.18));
-    gradient.addColorStop(1, rgba(color, 0));
-  });
-  ctx.fillStyle = spill;
-  ctx.fillRect(x, keyTop, w, keyH * 0.38);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = `rgba(255,255,255,${0.45 + level * 0.4})`;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + 4, keyTop + 1);
-  ctx.lineTo(x + w - 4, keyTop + 1);
-  ctx.stroke();
-  ctx.restore();
 }
 
 function paintBlackLit(ctx, key, opts) {
@@ -183,26 +163,6 @@ function paintBlackLit(ctx, key, opts) {
   ctx.fillRect(box.x, box.y - 24, box.w, 24);
   ctx.restore();
 
-  ctx.save();
-  blackPath(ctx, box.x, box.y, box.w, box.h);
-  ctx.clip();
-  ctx.globalAlpha = level;
-  const spill = cachedGradient(ctx, key, 'spill', box.y, box.y + box.h * 0.6, (gradient) => {
-    gradient.addColorStop(0, 'rgba(255,255,255,0.52)');
-    gradient.addColorStop(0.2, rgba(color, 0.62));
-    gradient.addColorStop(0.58, rgba(color, 0.18));
-    gradient.addColorStop(1, rgba(color, 0));
-  });
-  ctx.fillStyle = spill;
-  ctx.fillRect(box.x, box.y, box.w, box.h * 0.6);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = `rgba(255,255,255,${0.4 + level * 0.32})`;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(box.x + 3, box.y + 1);
-  ctx.lineTo(box.x + box.w - 3, box.y + 1);
-  ctx.stroke();
-  ctx.restore();
 }
 
 function overlaps(a, b) {
