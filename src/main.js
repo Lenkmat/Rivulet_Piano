@@ -23,7 +23,6 @@ const defaults = {
   liveSound: true,
   darkness: 36,
   blur: 8,
-  keyLift: 0,
   labels: true,
   grid: true,
   exportFps: 60,
@@ -116,8 +115,6 @@ const els = {
   darkLabel: $('dark-label'),
   blur: $('blur'),
   blurLabel: $('blur-label'),
-  lift: $('lift'),
-  liftLabel: $('lift-label'),
   particle: $('particle'),
   voice: $('voice'),
   voiceMeta: $('voice-meta'),
@@ -258,7 +255,6 @@ function applySettings() {
   renderer.setLookAhead(flowLookAhead(settings.flow));
   renderer.setDarkness(settings.darkness / 100);
   renderer.setBlur(settings.blur);
-  renderer.setKeyLift(settings.keyLift ?? 0);
   renderer.setShowLabels(settings.labels);
   renderer.setShowGrid(settings.grid !== false);
   settings.exportFps = Number(settings.exportFps) === 30 ? 30 : 60;
@@ -292,8 +288,6 @@ function applySettings() {
   els.darkLabel.textContent = `${settings.darkness}%`;
   els.blur.value = settings.blur;
   els.blurLabel.textContent = String(settings.blur);
-  els.lift.value = settings.keyLift ?? 0;
-  els.liftLabel.textContent = String(settings.keyLift ?? 0);
   els.volume.value = settings.volume;
   els.volumeLabel.textContent = `${settings.volume}%`;
   els.speed.value = settings.speed;
@@ -1005,12 +999,6 @@ function bindControls() {
     settings.blur = Number(els.blur.value);
     renderer.setBlur(settings.blur);
     els.blurLabel.textContent = String(settings.blur);
-    saveSettings();
-  };
-  els.lift.oninput = () => {
-    settings.keyLift = Number(els.lift.value);
-    renderer.setKeyLift(settings.keyLift);
-    els.liftLabel.textContent = String(settings.keyLift);
     saveSettings();
   };
   els.particle.onchange = () => {
