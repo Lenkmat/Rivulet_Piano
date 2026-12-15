@@ -15,6 +15,7 @@ const STORE = 'rivulet-piano-settings-v2';
 const defaults = {
   voice: 'salamander',
   particle: 2,
+  effects: 80,
   flow: 78,
   volume: 82,
   speed: 100,
@@ -59,26 +60,7 @@ function ensureScore() {
   return Promise.resolve(score);
 }
 const capture = createVideoCapture(canvas, () => engine.tapAudio());
-const scoreBg = $('score-bg');
-const scoreBgCtx = scoreBg?.getContext('2d');
-let scoreBgAt = 0;
-function updateScoreBackdrop(now) {
-  if (!scoreBgCtx || !scoreBg || els.scoreStrip.hidden) return;
-  if (now - scoreBgAt < 90) return;
-  scoreBgAt = now;
-  const strip = els.scoreStrip.getBoundingClientRect();
-  const stage = canvas.getBoundingClientRect();
-  if (strip.height <= 0 || stage.height <= 0) return;
-  const sy = Math.max(0, (strip.top - stage.top) / stage.height) * canvas.height;
-  const sh = Math.min(canvas.height - sy, (strip.height / stage.height) * canvas.height);
-  if (sh <= 1) return;
-  scoreBgCtx.clearRect(0, 0, scoreBg.width, scoreBg.height);
-  scoreBgCtx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, scoreBg.width, scoreBg.height);
-}
-renderer.setAfterPaint(() => {
-  capture.requestFrame();
-  updateScoreBackdrop(performance.now());
-});
+renderer.setAfterPaint(() => capture.requestFrame());
 
 const els = {
   play: $('btn-play'),
@@ -89,8 +71,7 @@ const els = {
   video: $('btn-video'),
   exportVideo: $('btn-export-video'),
   seek: $('seek'),
-  timeCurrent: $('time-current'),
-  timeTotal: $('time-total'),
+  timePlayed: $('time-played'),
   title: $('track-title'),
   meta: $('song-meta'),
   songDetail: $('song-detail'),
@@ -128,6 +109,8 @@ const els = {
   volume: $('volume'),
   volumeLabel: $('volume-label'),
   flow: $('flow'),
+  effects: $('effects'),
+  effectsLabel: $('effects-label'),
   flowLabel: $('flow-label'),
   dark: $('darkness'),
   darkLabel: $('dark-label'),
@@ -300,6 +283,9 @@ function applySettings() {
   updateVoiceMeta();
   renderVoiceCards();
   els.particle.value = String(settings.particle);
+  els.effects.value = String(settings.effects);
+  els.effectsLabel.textContent = `${settings.effects}%`;
+  renderer.setEffectScale(settings.effects / 100);
   els.flow.value = settings.flow;
   els.flowLabel.textContent = flowText(settings.flow);
   els.dark.value = settings.darkness;
@@ -384,11 +370,12 @@ function sync() {
   els.exportScoreBlur.disabled = exporting;
   els.exportScoreOpacity.disabled = exporting;
   const titleText = song ? song.title : 'Rivulet Piano';
-  const authorText = song ? (song.author || '作者未知') : '未载入曲目';
+  const lengthText = song ? formatTime(song.duration) : '未载入曲目';
   els.title.textContent = titleText;
   els.title.title = titleText;
-  els.meta.textContent = authorText;
-  els.meta.title = authorText;
+  els.meta.textContent = lengthText;
+  els.meta.title = lengthText;
+  document.body.classList.toggle('score-visible', !els.scoreStrip.hidden);
   if (els.songDetail) {
     els.songDetail.textContent = song
       ? `${song.title} · ${song.bpm} BPM · ${song.notes.length} 音符`
@@ -405,14 +392,12 @@ function updateSeek() {
   if (!song) {
     els.seek.max = '1';
     els.seek.value = '0';
-    els.timeCurrent.textContent = '0:00';
-    els.timeTotal.textContent = '0:00';
+    els.timePlayed.textContent = '0:00';
     return;
   }
   els.seek.max = String(song.duration);
   if (!seeking) els.seek.value = String(engine.getSongTime());
-  els.timeCurrent.textContent = formatTime(engine.getSongTime());
-  els.timeTotal.textContent = formatTime(song.duration);
+  els.timePlayed.textContent = formatTime(engine.getSongTime());
 }
 
 function toast(message) {
@@ -1031,6 +1016,12 @@ function bindControls() {
   els.particle.onchange = () => {
     settings.particle = Number(els.particle.value);
     renderer.setParticleLevel(settings.particle);
+    saveSettings();
+  };
+  els.effects.oninput = () => {
+    settings.effects = Number(els.effects.value);
+    els.effectsLabel.textContent = `${settings.effects}%`;
+    renderer.setEffectScale(settings.effects / 100);
     saveSettings();
   };
   els.flow.oninput = () => {

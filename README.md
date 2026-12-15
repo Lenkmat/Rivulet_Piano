@@ -17,7 +17,7 @@ For the user interface, I opted for a "flat, frosted-glass" aesthetic paired wit
 - 在 4 套开源钢琴音色之间自由切换
 - 自动读取 MIDI 里的曲名与作者，识别不到时用文件名兜底
 - 正确处理延音踏板（CC64）：画面按按键时长断开，声音按踏板延续
-- 可在设置中打开谱表条：默认自行上传 MusicXML / MXL，也可切换为从 MIDI 自动识别
+- 可在设置中打开谱表条：默认自行上传 MusicXML / MXL，也可切换为从 MIDI 自动识别；特效渲染倍率默认 80%，可调；导出时可单独设置谱表高度与衬底
 - 录下弹奏的曲目并导出为 MIDI 文件，或者录制演奏画面并以 60 帧导出整曲视频
 
 请使用 Chrome 或 Edge 以获得使用本项目的最佳体验。当您使用电钢琴连接至本项目时，建议您关掉「电脑发声」。

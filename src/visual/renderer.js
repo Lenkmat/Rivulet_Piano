@@ -40,6 +40,7 @@ export function createRenderer(canvas) {
   let particleLevel = 2;
   let exportParticleLevel = null;
   let exportGlow = 1;
+  let effectScale = 0.8;
   let darkness = 0.45;
   let blur = 0;
   let showLabels = true;
@@ -85,7 +86,7 @@ export function createRenderer(canvas) {
     height = Math.max(1, nextHeight);
     const lift = Math.max(0, Math.min(keyLift, height * 0.22));
     const room = Math.max(1, height - lift);
-    keyH = clamp(room * 0.2, 90, 200);
+    keyH = clamp(room * 0.19, 86, 190);
     if (room - keyH < 100) keyH = Math.max(72, room - 100);
     hitY = Math.max(48, height - keyH - lift);
     layout = createLayout(width, 0);
@@ -117,7 +118,7 @@ export function createRenderer(canvas) {
   }
 
   function particleMul() {
-    return particles.multiplier(activeLevel());
+    return particles.multiplier(activeLevel()) * effectScale;
   }
 
   function refreshGlow(midi, velocity, retrigger) {
@@ -412,10 +413,10 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    ctx.globalAlpha = alpha * (0.1 + v * 0.06) * exportGlow;
+    ctx.globalAlpha = alpha * (0.1 + v * 0.06) * exportGlow * effectScale;
     ctx.fillStyle = color;
     ctx.shadowColor = rgba(color, 0.5);
-    ctx.shadowBlur = (12 + v * 10) * exportGlow;
+    ctx.shadowBlur = (12 + v * 10) * exportGlow * (0.6 + effectScale * 0.4);
     if (roundRect(ctx, x - 1, y - 1, w + 2, h + 2, radius + 1)) ctx.fill();
 
     ctx.shadowBlur = 0;
@@ -476,11 +477,11 @@ export function createRenderer(canvas) {
 
   function drawHitLine() {
     ctx.save();
-    ctx.globalAlpha = (0.3 + energy * 0.45) * Math.min(1, exportGlow);
+    ctx.globalAlpha = (0.3 + energy * 0.45) * Math.min(1, exportGlow) * (0.6 + effectScale * 0.4);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     ctx.shadowColor = rgba(PALETTE.accent, 0.85);
-    ctx.shadowBlur = (9 + energy * 16) * exportGlow;
+    ctx.shadowBlur = (9 + energy * 16) * exportGlow * (0.6 + effectScale * 0.4);
     ctx.beginPath();
     ctx.moveTo(0, hitY + 0.5);
     ctx.lineTo(width, hitY + 0.5);
@@ -735,6 +736,9 @@ export function createRenderer(canvas) {
     },
     setLookAhead(value) {
       lookAhead = clamp(value, 1.15, 8);
+    },
+    setEffectScale(scale) {
+      effectScale = clamp(scale, 0, 1.5);
     },
     setParticleLevel(level) {
       particleLevel = clamp(level | 0, 0, 3);

@@ -2,7 +2,7 @@ import { rgba } from '../util.js';
 import { PALETTE } from './palette.js';
 
 const LEVEL = [0.42, 0.78, 1.15, 1.8];
-const CAP = 4200;
+const CAP = 3800;
 const FADE_LUT = Array.from({ length: 65 }, (_, index) => {
   const alpha = index / 64;
   const appear = Math.min(1, (1 - alpha) / 0.1);
@@ -70,7 +70,7 @@ export function createParticles() {
     const inkSpread = spread || 16;
     const moteSpread = spread || 12;
 
-    const wisps = Math.max(4, Math.round((7 + velocity * 4.5) * area));
+    const wisps = Math.max(3, Math.round((6 + velocity * 4) * area));
     for (let i = 0; i < wisps; i++) {
       const lean = (Math.random() - 0.5) * 1.2;
       const speed = 4 + Math.random() * 8;
@@ -82,15 +82,15 @@ export function createParticles() {
         vy: -speed * (0.1 + Math.random() * 0.14),
         life: 1.2 + Math.random() * 0.9,
         hex: color,
-        size: 4 + Math.random() * 5,
-        grow: 4 + Math.random() * 5,
+        size: 4.2 + Math.random() * 5.25,
+        grow: 4.2 + Math.random() * 5.25,
         jitter: 16 + Math.random() * 12,
         spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2
       });
     }
 
-    const motes = Math.max(8, Math.round((13 + velocity * 9) * area));
+    const motes = Math.max(7, Math.round((11 + velocity * 8) * area));
     for (let i = 0; i < motes; i++) {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
       const speed = 28 + Math.random() * 44 * (0.7 + velocity * 0.35);
@@ -102,7 +102,7 @@ export function createParticles() {
         vy: Math.sin(angle) * speed,
         life: 1.5 + Math.random() * 1.2,
         hex: color,
-        size: 0.7 + Math.random() * 0.7,
+        size: 0.735 + Math.random() * 0.735,
         jitter: 9 + Math.random() * 9,
         spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2,
@@ -119,7 +119,7 @@ export function createParticles() {
         vy: -5,
         life: 0.18,
         hex: color,
-        size: 3.5 + velocity * 2
+        size: 3.675 + velocity * 2.1
       });
     }
   }

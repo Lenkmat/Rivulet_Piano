@@ -100,6 +100,7 @@ export function createScore() {
     if (!metrics) return;
     const target = Math.min(maxHeight, Math.max(96, Math.round(metrics.height + 12)));
     if (strip) strip.style.height = `${target}px`;
+    document.documentElement.style.setProperty('--score-height', `${target}px`);
     metrics = measureVertical();
     const box = container.getBoundingClientRect();
     const offset = Math.max(0, (box.height - metrics.height) / 2);
@@ -507,6 +508,7 @@ export function createScore() {
       container.scrollLeft = 0;
       container.scrollTop = 0;
       if (container.parentElement) container.parentElement.style.height = '';
+      document.documentElement.style.setProperty('--score-height', '0px');
     }
   }
 
