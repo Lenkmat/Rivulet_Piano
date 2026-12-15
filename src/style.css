@@ -892,24 +892,34 @@ body.chrome-hidden #btn-open { display: block; }
   pointer-events: none;
   animation: fade-in 0.25s ease both;
 }
-#score-bg {
-  position: absolute;
-  inset: -10px;
-  width: calc(100% + 20px);
-  height: calc(100% + 20px);
-  z-index: 0;
+#score-blur-strong,
+#score-blur-soft {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 64px;
+  height: var(--score-height, 0px);
+  z-index: 7;
   pointer-events: none;
-  filter: blur(6px);
-  opacity: 0.72;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.2s ease, height 0.18s ease;
+  will-change: backdrop-filter;
 }
-#score-shade {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(6, 7, 10, 0.38) 0%, rgba(6, 7, 10, 0.16) 45%, rgba(6, 7, 10, 0) 100%);
+body.score-visible #score-blur-strong,
+body.score-visible #score-blur-soft { opacity: 1; }
+#score-blur-strong {
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+  background: linear-gradient(to bottom, rgba(6, 7, 10, 0.16), rgba(6, 7, 10, 0.06));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+}
+#score-blur-soft {
+  backdrop-filter: blur(4px) saturate(105%);
+  -webkit-backdrop-filter: blur(4px) saturate(105%);
+  background: linear-gradient(to bottom, rgba(6, 7, 10, 0.08), rgba(6, 7, 10, 0.02));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 35%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 35%, #000 55%, transparent 100%);
 }
 #score-strip[hidden] { display: none; }
 #score-container {
@@ -1018,6 +1028,7 @@ body.chrome-hidden #btn-open { display: block; }
   .play-btn { width: 36px; height: 36px; }
   #welcome { top: 56px; bottom: calc(20vh + 14px); }
   #score-strip { top: 56px; height: 120px; }
+  #score-blur-strong, #score-blur-soft { top: 56px; }
   .welcome-title { font-size: 38px; }
   .welcome-actions { width: min(230px, 100%); flex-direction: column; }
   .volume { display: none; }
