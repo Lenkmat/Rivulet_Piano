@@ -481,11 +481,18 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
-  function drawFlowCurve(cx, color, startTime, time, keyWidth, opacity = 1) {
+  function drawFlowCurve(cx, color, startTime, time, keyWidth, opacity = 1, variant = 0) {
     if (!flowEnabled() || hitY < 80 || opacity <= 0.01) return;
-    const rise = Math.min(250, Math.max(118, hitY * 0.44));
-    const offset = keyWidth * 0.5 + 9;
-    const phase = time * 0.9;
+    const v1raw = Math.sin((variant + 1) * 12.9898) * 43758.5453;
+    const v1 = v1raw - Math.floor(v1raw);
+    const v2raw = Math.sin((variant + 1) * 78.233) * 12543.6789;
+    const v2 = v2raw - Math.floor(v2raw);
+    const side = ((variant | 0) % 2 === 0) ? 1 : -1;
+    const rise = Math.min(260, Math.max(118, hitY * 0.44)) * (0.82 + v2 * 0.32);
+    const offset = side * (keyWidth * (0.46 + v1 * 0.18) + 5 + v1 * 4);
+    const swayAmp = 5 + v2 * 4;
+    const freq = 3.8 + v1 * 1.3;
+    const phase = time * (0.78 + v1 * 0.26) + v2 * Math.PI * 2 + cx * 0.021;
     const progress = (((time - startTime) % FLOW_CYCLE) + FLOW_CYCLE) % FLOW_CYCLE / FLOW_CYCLE;
     const head = Math.min(1, progress * 1.04);
     const tail = Math.max(0, head - 0.6);
@@ -498,7 +505,7 @@ export function createRenderer(canvas) {
     const pointAt = (t) => {
       const u = Math.min(1, t * 2.4);
       const drift = 1 - Math.pow(1 - u, 3);
-      const sway = Math.sin(t * 4.4 + phase + cx * 0.02) * 8 * t;
+      const sway = Math.sin(t * freq + phase + cx * 0.02) * swayAmp * t;
       return { x: cx + offset * drift + sway, y: hitY - 3 - lift - t * rise };
     };
 
@@ -569,15 +576,16 @@ export function createRenderer(canvas) {
         if (alpha <= 0) continue;
         bottom = Math.min(bottom, hitY + 10);
       }
-      if (bottom <= 0 || top >= hitY) continue;
       const hot = songTime >= note.start && songTime <= note.end;
-      drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, hot);
+      if (bottom > 0 && top < hitY) {
+        drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, hot);
+      }
       if (note.judged !== 'miss' && note.end - note.start >= FLOW_MIN && songTime >= note.start && songTime <= note.end + FLOW_FADE_OUT) {
         const fadeIn = (songTime - note.start) / FLOW_FADE_IN;
         const fadeOut = 1 - Math.max(0, songTime - note.end) / FLOW_FADE_OUT;
         const flowAlpha = smooth01(Math.min(fadeIn, fadeOut));
         if (flowAlpha > 0.01) {
-          drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, songTime, box.w, flowAlpha);
+          drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, songTime, box.w, flowAlpha, note.midi);
         }
       }
     }
@@ -836,7 +844,7 @@ export function createRenderer(canvas) {
         if (flowAlpha <= 0.01) continue;
         const box = noteBox(note.midi);
         if (!box) continue;
-        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, now, box.w, flowAlpha * 0.95);
+        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, now, box.w, flowAlpha * 0.95, note.midi);
       }
     }
     particles.draw(ctx, width, height);
