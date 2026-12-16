@@ -140,61 +140,6 @@ function finishNote(bucket, channel, midi, endTick, info, sustainEndTick) {
   });
 }
 
-function repairPedalGaps(events) {
-  const byChannel = new Map();
-  for (const event of events) {
-    if (event.kind !== 'pedal') continue;
-    if (!byChannel.has(event.channel)) byChannel.set(event.channel, []);
-    byChannel.get(event.channel).push(event);
-  }
-  const added = [];
-  for (const [channel, pedals] of byChannel) {
-    const spans = new Map();
-    let downTick = null;
-    for (const event of pedals) {
-      if (event.down) {
-        if (downTick == null) downTick = event.tick;
-      } else if (downTick != null) {
-        const key = Math.round(event.tick - downTick);
-        spans.set(key, (spans.get(key) || 0) + 1);
-        downTick = null;
-      }
-    }
-    let period = 0;
-    let best = 0;
-    let total = 0;
-    for (const [key, count] of spans) {
-      total += count;
-      if (count > best) {
-        best = count;
-        period = key;
-      }
-    }
-    if (!period || best < 3 || best / Math.max(1, total) < 0.5) continue;
-    for (let i = 1; i < pedals.length - 1; i++) {
-      const previous = pedals[i - 1];
-      const current = pedals[i];
-      const next = pedals[i + 1];
-      if (current.down || !previous.down || !next.down) continue;
-      const gap = next.tick - current.tick;
-      if (gap < period * 2) continue;
-      const multiple = Math.round(gap / period);
-      if (Math.abs(gap - multiple * period) > Math.max(4, period * 0.02)) continue;
-      added.push({ tick: current.tick, order: 2.5, kind: 'pedal', channel, down: true, repaired: true });
-      for (let k = 1; k < multiple; k++) {
-        const tick = current.tick + k * period;
-        if (tick >= next.tick) break;
-        added.push({ tick, order: 2, kind: 'pedal', channel, down: false, repaired: true });
-        added.push({ tick, order: 2.5, kind: 'pedal', channel, down: true, repaired: true });
-      }
-    }
-  }
-  if (added.length) {
-    events.push(...added);
-    events.sort((a, b) => a.tick - b.tick || a.order - b.order);
-  }
-}
-
 export function parseMidi(buffer, options = {}) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (bytes.length < 14) throw new Error('文件太小，不是有效的 MIDI');
@@ -248,7 +193,6 @@ export function parseMidi(buffer, options = {}) {
       timed.push(event);
     }
   }
-  repairPedalGaps(timed);
 
   const trackTitles = nameEvents
     .filter((event) => event.role === 0x03)
