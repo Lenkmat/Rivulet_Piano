@@ -40,6 +40,7 @@ const defaults = {
   exportFlow: true,
   exportGlowLine: false,
   exportGlowLineColor: '#5B8DEF',
+  exportProgressBar: false,
   exportScore: false,
   exportScoreHeight: 35,
   exportScoreBlur: 6,
@@ -99,6 +100,7 @@ const els = {
   exportParticleScaleLabel: $('export-particle-scale-label'),
   chkExportFlow: $('chk-export-flow'),
   chkExportGlowLine: $('chk-export-glow-line'),
+  chkExportProgress: $('chk-export-progress'),
   exportGlowLineColor: $('export-glow-line-color'),
   exportGlowLineColorLabel: $('export-glow-line-color-label'),
   exportMask: $('export-mask'),
@@ -430,6 +432,7 @@ function applySettings() {
   els.exportParticleScaleLabel.textContent = `${settings.exportParticleScale ?? 80}%`;
   els.chkExportFlow.checked = settings.exportFlow !== false;
   els.chkExportGlowLine.checked = settings.exportGlowLine === true;
+  els.chkExportProgress.checked = settings.exportProgressBar === true;
   els.exportGlowLineColor.value = settings.exportGlowLineColor || '#5B8DEF';
   els.exportGlowLineColorLabel.textContent = String(settings.exportGlowLineColor || '#5B8DEF').toUpperCase();
   els.flow.value = settings.flow;
@@ -702,6 +705,26 @@ async function toggleVideo() {
   }
 }
 
+function drawExportProgress(ctx, width, height, songTime, duration) {
+  if (!settings.exportProgressBar) return;
+  const ratio = Math.max(0, Math.min(1, songTime / Math.max(0.001, duration)));
+  const barHeight = Math.max(3, Math.round(height * 0.0037));
+  const filled = Math.round(width * ratio);
+  ctx.save();
+  ctx.fillStyle = 'rgba(6, 9, 16, 0.35)';
+  ctx.fillRect(0, 0, width, barHeight);
+  if (filled > 0) {
+    const gradient = ctx.createLinearGradient(0, 0, width, 0);
+    gradient.addColorStop(0, '#1456F0');
+    gradient.addColorStop(1, '#7FA8FF');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, filled, barHeight);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(Math.max(0, filled - 1), 0, 1, barHeight);
+  }
+  ctx.restore();
+}
+
 function showExportSetup() {
   $('export-title').textContent = '导出整曲视频';
   els.exportSub.hidden = false;
@@ -834,15 +857,16 @@ async function exportSongVideo() {
       signal: controller.signal,
       paint: (songTime, dt, now) => {
         renderer.paintExport(songTime, dt, now);
+        const exportCanvas = renderer.exportCanvas();
+        const ctx = exportCanvas.getContext('2d');
         if (exportScoreReady && score) {
-          const exportCanvas = renderer.exportCanvas();
-          const ctx = exportCanvas.getContext('2d');
           score.exportFrame(ctx, exportCanvas.width, exportCanvas.height, songTime, {
             height: settings.exportScoreHeight / 100,
             blur: settings.exportScoreBlur,
             opacity: settings.exportScoreOpacity / 100
           });
         }
+        drawExportProgress(ctx, exportCanvas.width, exportCanvas.height, songTime, song.duration);
       },
       onProgress: showExportProgress
     });
@@ -1267,6 +1291,10 @@ function bindControls() {
   };
   els.chkExportGlowLine.onchange = () => {
     settings.exportGlowLine = els.chkExportGlowLine.checked;
+    saveSettings();
+  };
+  els.chkExportProgress.onchange = () => {
+    settings.exportProgressBar = els.chkExportProgress.checked;
     saveSettings();
   };
   els.exportGlowLineColor.oninput = () => {
