@@ -16,8 +16,28 @@ export const PALETTE = {
   noteGlow: 'rgba(20,86,240,0.32)'
 };
 
+let noteRanges = [];
+
+export function setNoteColorRanges(ranges) {
+  if (!Array.isArray(ranges)) {
+    noteRanges = [];
+    return;
+  }
+  noteRanges = ranges
+    .filter((item) => item && Number.isFinite(Number(item.from)) && Number.isFinite(Number(item.to)) && item.color)
+    .map((item) => ({
+      from: Math.max(21, Math.min(108, Math.min(Number(item.from), Number(item.to)))),
+      to: Math.max(21, Math.min(108, Math.max(Number(item.from), Number(item.to)))),
+      color: String(item.color)
+    }));
+}
+
 export function noteColor(midi) {
   const value = Math.max(21, Math.min(108, Number(midi) || 60));
+  for (let index = noteRanges.length - 1; index >= 0; index--) {
+    const range = noteRanges[index];
+    if (value >= range.from && value <= range.to) return range.color;
+  }
   if (value < 48) return PALETTE.warm;
   if (value < 72) return PALETTE.accent;
   if (value < 96) return PALETTE.accentLight;

@@ -1,8 +1,7 @@
 import { rgba } from '../util.js';
 import { PALETTE } from './palette.js';
 
-const LEVEL = [0.42, 0.78, 1.15, 1.8];
-const CAP = 3800;
+const CAP = 460;
 const FADE_LUT = Array.from({ length: 65 }, (_, index) => {
   const alpha = index / 64;
   const appear = Math.min(1, (1 - alpha) / 0.1);
@@ -22,9 +21,9 @@ function makeSprite(hex, hot, particle) {
   const radius = size / 2;
   const glow = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
   if (hot) {
-    glow.addColorStop(0, 'rgba(255,255,255,0.68)');
-    glow.addColorStop(0.18, rgba(hex, 0.68));
-    glow.addColorStop(0.5, rgba(hex, 0.18));
+    glow.addColorStop(0, 'rgba(255,255,255,0.96)');
+    glow.addColorStop(0.12, rgba(hex, 0.86));
+    glow.addColorStop(0.42, rgba(hex, 0.24));
     glow.addColorStop(1, rgba(hex, 0));
   } else {
     glow.addColorStop(0, rgba(hex, 0.56));
@@ -63,14 +62,30 @@ export function createParticles() {
     alive.push(particle);
   }
 
-  function emit({ x, y, hex, velocity = 0.6, scale = 1, spread = 0, flash = false }) {
+  function emit({ x, y, hex, velocity = 0.6, profile = 2, density = 1, spread = 0, flash = false, soft = false }) {
     const color = hex || palette[0] || PALETTE.accent;
+    const level = Math.max(0, Math.min(3, profile | 0));
+    const dens = Math.max(0, density);
+    if (level <= 0 || dens <= 0) return;
     const widthScale = Math.min(2.2, Math.max(1, spread / 14));
-    const area = scale * widthScale;
+    const softScale = soft ? 0.62 : 1;
+    let wispsBase = 0;
+    let motesBase = 0;
+    let showFlash = false;
+    if (level === 1) {
+      motesBase = 5 + velocity * 4;
+    } else if (level === 2) {
+      wispsBase = 4 + velocity * 3;
+      motesBase = 7 + velocity * 5;
+      showFlash = flash;
+    } else {
+      wispsBase = (4 + velocity * 3) * 1.3;
+      motesBase = (7 + velocity * 5) * 1.35;
+      showFlash = flash;
+    }
     const inkSpread = spread || 16;
     const moteSpread = spread || 12;
-
-    const wisps = Math.max(3, Math.round((6 + velocity * 4) * area));
+    const wisps = Math.round(wispsBase * widthScale * dens * softScale);
     for (let i = 0; i < wisps; i++) {
       const lean = (Math.random() - 0.5) * 1.2;
       const speed = 4 + Math.random() * 8;
@@ -80,7 +95,7 @@ export function createParticles() {
         y: y - Math.random() * 7,
         vx: Math.sin(lean) * speed * 0.42,
         vy: -speed * (0.1 + Math.random() * 0.14),
-        life: 1.2 + Math.random() * 0.9,
+        life: 0.9 + Math.random() * 0.5,
         hex: color,
         size: 4.2 + Math.random() * 5.25,
         grow: 4.2 + Math.random() * 5.25,
@@ -90,7 +105,7 @@ export function createParticles() {
       });
     }
 
-    const motes = Math.max(7, Math.round((11 + velocity * 8) * area));
+    const motes = Math.round(motesBase * widthScale * dens * softScale);
     for (let i = 0; i < motes; i++) {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
       const speed = 28 + Math.random() * 44 * (0.7 + velocity * 0.35);
@@ -100,7 +115,7 @@ export function createParticles() {
         y: y - Math.random() * 4,
         vx: Math.cos(angle) * speed * 0.32,
         vy: Math.sin(angle) * speed,
-        life: 1.5 + Math.random() * 1.2,
+        life: 1.0 + Math.random() * 0.7,
         hex: color,
         size: 0.735 + Math.random() * 0.735,
         jitter: 9 + Math.random() * 9,
@@ -110,7 +125,7 @@ export function createParticles() {
       });
     }
 
-    if (flash) {
+    if (showFlash) {
       spawn({
         type: 'flash',
         x,
@@ -124,26 +139,29 @@ export function createParticles() {
     }
   }
 
-  function burst({ x, y, ci = 0, vel = 80, level = 1, big = false, hex, spread = 0 }) {
+  function burst({ x, y, ci = 0, vel = 80, level = 2, big = false, hex, spread = 0, density = 1 }) {
     const velocity = Math.max(0.25, Math.min(1, vel / 127));
     emit({
       x,
       y,
       hex: hex || palette[ci % palette.length],
       velocity,
-      scale: level * (big ? 1.18 : 1),
+      profile: level,
+      density: density * (big ? 1.18 : 1),
       spread,
       flash: true
     });
   }
 
-  function puff({ x, y, hex, vel = 70, spread = 0 }) {
+  function puff({ x, y, hex, vel = 70, level = 2, density = 1, spread = 0 }) {
     const velocity = Math.max(0.25, Math.min(1, vel / 127));
-    emit({ x, y, hex, velocity, scale: 0.62, spread, flash: false });
+    emit({ x, y, hex, velocity, profile: level, density, spread, flash: false, soft: true });
   }
 
-  function miss({ x, y }) {
-    for (let i = 0; i < 8; i++) {
+  function miss({ x, y, level = 2, density = 1 }) {
+    if ((level | 0) <= 0) return;
+    const count = Math.max(1, Math.round(8 * Math.max(0.1, density)));
+    for (let i = 0; i < count; i++) {
       spawn({
         type: 'spark',
         x,
@@ -271,13 +289,8 @@ export function createParticles() {
       const sprite = makeSprite(color, true, particle);
       const core = Math.max(0.7, particle.size * 0.7);
       const halo = core * 2.1;
-      ctx.globalAlpha = Math.min(0.6, fade * 0.7);
+      ctx.globalAlpha = Math.min(0.72, fade * 0.88);
       ctx.drawImage(sprite, particle.x - halo, particle.y - halo, halo * 2, halo * 2);
-      ctx.globalAlpha = Math.min(0.42, fade * 0.5);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, core * 0.26, 0, Math.PI * 2);
-      ctx.fill();
     }
     ctx.restore();
   }
@@ -299,7 +312,6 @@ export function createParticles() {
     update,
     draw,
     clear,
-    count: () => alive.length,
-    multiplier: (level) => LEVEL[level] ?? 1
+    count: () => alive.length
   };
 }

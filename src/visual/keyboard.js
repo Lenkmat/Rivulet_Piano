@@ -116,9 +116,18 @@ function paintWhiteLit(ctx, key, opts) {
   const w = Math.max(1, key.w - 1.6);
 
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.1 * level;
+  keyPath(ctx, x - 5, keyTop - 4, w + 10, keyH + 8, 9);
+  ctx.fill();
+  ctx.globalAlpha = 0.16 * level;
+  keyPath(ctx, x - 2.5, keyTop - 2, w + 5, keyH + 4, 7);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
   whitePath(ctx, x, keyTop, w, keyH);
-  ctx.shadowColor = rgba(color, 0.65 * level);
-  ctx.shadowBlur = 34 * level;
   ctx.globalAlpha = Math.min(0.95, 0.62 + level * 0.32);
   ctx.fillStyle = color;
   ctx.fill();
@@ -144,9 +153,18 @@ function paintBlackLit(ctx, key, opts) {
   const box = blackBox(key, opts.keyTop, opts.keyH);
 
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.1 * level;
+  keyPath(ctx, box.x - 4, box.y - 3, box.w + 8, box.h + 6, 8);
+  ctx.fill();
+  ctx.globalAlpha = 0.17 * level;
+  keyPath(ctx, box.x - 2, box.y - 1.5, box.w + 4, box.h + 3, 6);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
   blackPath(ctx, box.x, box.y, box.w, box.h);
-  ctx.shadowColor = rgba(color, 0.72 * level);
-  ctx.shadowBlur = 36 * level;
   ctx.globalAlpha = Math.min(0.96, 0.58 + level * 0.38);
   ctx.fillStyle = color;
   ctx.fill();

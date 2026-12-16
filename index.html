@@ -220,7 +220,7 @@
         </section>
 
         <section id="settings-page-stage" class="settings-page" data-page="stage" data-title="画面" role="tabpanel" aria-labelledby="settings-tab-stage">
-          <p class="page-lead">调整背景、键盘位置和粒子强度，改动会实时生效。</p>
+          <p class="page-lead">调整背景、键盘、谱表与粒子，改动会实时生效。</p>
           <div class="settings-grid">
             <section class="settings-card">
               <h4>背景</h4>
@@ -244,7 +244,7 @@
                 <option value="3">丰富</option>
               </select>
               <div class="cs" data-for="particle"></div>
-              <label class="lbl"><span>特效渲染倍率</span><span id="effects-label">80%</span></label>
+              <label class="lbl"><span>粒子渲染倍率</span><span id="effects-label">80%</span></label>
               <input id="effects" type="range" min="0" max="150" step="5" value="80" />
               <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
               <input id="flow" type="range" min="0" max="100" value="78" />
@@ -268,8 +268,31 @@
               <p id="score-status" class="status">支持 MusicXML / MXL；默认由你上传谱面</p>
             </section>
             <section class="settings-card wide">
+              <h4>音符块配色</h4>
+              <div class="color-editor">
+                <div class="color-field">
+                  <span class="color-field-label">起始琴键</span>
+                  <select id="color-from" hidden></select>
+                  <div class="cs" data-for="color-from"></div>
+                </div>
+                <span class="color-dash" aria-hidden="true">–</span>
+                <div class="color-field">
+                  <span class="color-field-label">结束琴键</span>
+                  <select id="color-to" hidden></select>
+                  <div class="cs" data-for="color-to"></div>
+                </div>
+                <div class="color-field color-field-pick">
+                  <span class="color-field-label">颜色</span>
+                  <input id="color-value" type="color" value="#5B8DEF" aria-label="音符块颜色" />
+                </div>
+                <button id="btn-color-add" class="primary" type="button">添加</button>
+              </div>
+              <div id="color-list" class="color-list"></div>
+              <p class="hint">给某个范围的琴键指定音符块颜色，后添加的规则优先；留空则使用默认配色。</p>
+            </section>
+            <section class="settings-card wide">
               <h4>提示</h4>
-              <p class="hint">背景图会自动模糊并压暗；键盘上移可以给舞台留出更多空间。所有调整会立即生效，关闭设置即可查看。</p>
+              <p class="hint">背景图会自动模糊并压暗；所有调整会立即生效，关闭设置即可查看。</p>
             </section>
           </div>
         </section>
@@ -285,7 +308,7 @@
                 <option value="30">30 帧</option>
               </select>
               <div class="cs" data-for="export-fps"></div>
-              <label class="lbl" for="export-particle">导出粒子强度</label>
+              <label class="lbl" for="export-particle">导出粒子效果</label>
               <select id="export-particle" hidden>
                 <option value="current">跟随当前</option>
                 <option value="0">关闭</option>

@@ -9,6 +9,7 @@ import { parseMidi } from './midi/parse.js';
 import { encodeMidi } from './midi/write.js';
 import { downloadBlob, formatBytes, formatTime, safeName } from './util.js';
 import { createRenderer } from './visual/renderer.js';
+import { setNoteColorRanges } from './visual/palette.js';
 import { initCustomSelects, refreshCustomSelect } from './ui/select.js';
 
 const STORE = 'rivulet-piano-settings-v2';
@@ -16,6 +17,7 @@ const defaults = {
   voice: 'salamander',
   particle: 2,
   effects: 80,
+  noteColors: [],
   flow: 78,
   volume: 82,
   speed: 100,
@@ -42,6 +44,7 @@ const defaults = {
 };
 
 
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const settings = { ...defaults, ...loadSettings() };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -110,6 +113,11 @@ const els = {
   flow: $('flow'),
   effects: $('effects'),
   effectsLabel: $('effects-label'),
+  colorFrom: $('color-from'),
+  colorTo: $('color-to'),
+  colorValue: $('color-value'),
+  colorAdd: $('btn-color-add'),
+  colorList: $('color-list'),
   flowLabel: $('flow-label'),
   dark: $('darkness'),
   darkLabel: $('dark-label'),
@@ -182,6 +190,8 @@ engine.on('ended', () => {
   sync();
 });
 
+populateColorSelects();
+renderColorList();
 applySettings();
 bindControls();
 els.settings.inert = true;
@@ -248,6 +258,64 @@ function flowText(value) {
   return '极快';
 }
 
+function noteLabel(midi) {
+  const value = Math.max(21, Math.min(108, Number(midi) || 60));
+  return `${NOTE_NAMES[value % 12]}${Math.floor(value / 12) - 1}`;
+}
+
+function populateColorSelects() {
+  for (const select of [els.colorFrom, els.colorTo]) {
+    if (!select || select.options.length) continue;
+    for (let midi = 21; midi <= 108; midi++) {
+      const option = document.createElement('option');
+      option.value = String(midi);
+      option.textContent = noteLabel(midi);
+      select.appendChild(option);
+    }
+  }
+  if (els.colorFrom) els.colorFrom.value = '60';
+  if (els.colorTo) els.colorTo.value = '71';
+}
+
+function renderColorList() {
+  if (!els.colorList) return;
+  const ranges = Array.isArray(settings.noteColors) ? settings.noteColors : [];
+  els.colorList.replaceChildren();
+  if (!ranges.length) {
+    const empty = document.createElement('p');
+    empty.className = 'color-empty';
+    empty.textContent = '尚未设置自定义配色。';
+    els.colorList.appendChild(empty);
+    return;
+  }
+  ranges.forEach((range, index) => {
+    const item = document.createElement('div');
+    item.className = 'color-item';
+    const swatch = document.createElement('span');
+    swatch.className = 'color-swatch';
+    swatch.style.background = range.color;
+    const label = document.createElement('span');
+    label.className = 'color-range';
+    label.textContent = `${noteLabel(range.from)} – ${noteLabel(range.to)}`;
+    const hex = document.createElement('span');
+    hex.className = 'color-hex';
+    hex.textContent = String(range.color).toUpperCase();
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'color-del';
+    remove.setAttribute('aria-label', '删除该配色');
+    remove.textContent = '×';
+    remove.onclick = () => {
+      settings.noteColors = ranges.filter((_, i) => i !== index);
+      setNoteColorRanges(settings.noteColors);
+      saveSettings();
+      renderColorList();
+    };
+    item.append(swatch, label, hex, remove);
+    els.colorList.appendChild(item);
+  });
+}
+
 function applySettings() {
   if (!engine.voices[settings.voice]) settings.voice = 'salamander';
   renderer.setMode(settings.mode);
@@ -282,6 +350,7 @@ function applySettings() {
   els.effects.value = String(settings.effects);
   els.effectsLabel.textContent = `${settings.effects}%`;
   renderer.setEffectScale(settings.effects / 100);
+  setNoteColorRanges(settings.noteColors || []);
   els.flow.value = settings.flow;
   els.flowLabel.textContent = flowText(settings.flow);
   els.dark.value = settings.darkness;
@@ -1006,10 +1075,25 @@ function bindControls() {
     renderer.setParticleLevel(settings.particle);
     saveSettings();
   };
+  els.colorAdd.onclick = () => {
+    let from = Number(els.colorFrom.value);
+    let to = Number(els.colorTo.value);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return;
+    if (from > to) [from, to] = [to, from];
+    const color = els.colorValue.value || '#5B8DEF';
+    const ranges = Array.isArray(settings.noteColors) ? settings.noteColors.slice() : [];
+    ranges.push({ from, to, color });
+    settings.noteColors = ranges;
+    setNoteColorRanges(ranges);
+    saveSettings();
+    renderColorList();
+    toast(`已设置 ${noteLabel(from)} – ${noteLabel(to)} 的音符块颜色`);
+  };
   els.effects.oninput = () => {
     settings.effects = Number(els.effects.value);
     els.effectsLabel.textContent = `${settings.effects}%`;
     renderer.setEffectScale(settings.effects / 100);
+  setNoteColorRanges(settings.noteColors || []);
     saveSettings();
   };
   els.flow.oninput = () => {
