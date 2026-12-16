@@ -121,7 +121,7 @@ export function createRenderer(canvas) {
 
   function adaptiveDensity() {
     const alive = particles.count();
-    return Math.max(0.25, Math.min(1, 240 / Math.max(1, alive)));
+    return Math.max(0.28, Math.min(1, 320 / Math.max(1, alive)));
   }
 
   function refreshGlow(midi, velocity, retrigger) {
@@ -419,18 +419,18 @@ export function createRenderer(canvas) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = color;
 
-    ctx.globalAlpha = alpha * (0.08 + v * 0.04) * glow;
+    ctx.globalAlpha = alpha * (0.11 + v * 0.05) * glow;
     if (roundRect(ctx, x - 3, y - 2.5, w + 6, h + 5, radius + 2.5)) ctx.fill();
-    ctx.globalAlpha = alpha * (0.14 + v * 0.05) * glow;
+    ctx.globalAlpha = alpha * (0.18 + v * 0.06) * glow;
     if (roundRect(ctx, x - 1.5, y - 1.2, w + 3, h + 2.4, radius + 1.2)) ctx.fill();
     ctx.globalAlpha = Math.min(1, alpha * (0.88 + v * 0.1) * (0.75 + glow * 0.25));
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
 
     if (hot) {
       ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = Math.min(1, alpha * 0.22);
+      ctx.globalAlpha = Math.min(1, alpha * 0.28);
       if (roundRect(ctx, x - 1.5, y - 1.2, w + 3, h + 2.4, radius + 1.2)) ctx.fill();
-      ctx.globalAlpha = Math.min(1, alpha * (0.8 + v * 0.18));
+      ctx.globalAlpha = Math.min(1, alpha * (0.86 + v * 0.14));
       if (roundRect(ctx, x + 0.6, y + 0.6, Math.max(1, w - 1.2), Math.max(1, h - 1.2), radius)) ctx.fill();
     }
     ctx.restore();
@@ -566,12 +566,12 @@ export function createRenderer(canvas) {
     ctx.fillStyle = veil;
     ctx.fillRect(0, 0, width, height);
 
-    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 300);
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, Math.max(width, height) * 0.7);
     glow.addColorStop(0, rgba(PALETTE.accent, 0.22));
-    glow.addColorStop(0.45, rgba(PALETTE.accentSoft, 0.08));
+    glow.addColorStop(0.3, rgba(PALETTE.accentSoft, 0.08));
     glow.addColorStop(1, rgba(PALETTE.accent, 0));
     ctx.fillStyle = glow;
-    ctx.fillRect(cx - 320, cy - 220, 640, 440);
+    ctx.fillRect(0, 0, width, height);
 
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
@@ -828,6 +828,7 @@ export function createRenderer(canvas) {
         if (!liveHolds.has(midi)) glow.delete(midi);
       }
       result = null;
+      document.body.classList.remove('result-visible');
       score = 0;
       combo = 0;
       maxCombo = 0;
@@ -901,6 +902,7 @@ export function createRenderer(canvas) {
     },
     showResult(kind) {
       result = { kind, age: 0 };
+      document.body.classList.add('result-visible');
       particles.burst({
         x: width / 2,
         y: hitY * 0.32,

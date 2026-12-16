@@ -118,10 +118,10 @@ function paintWhiteLit(ctx, key, opts) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = color;
-  ctx.globalAlpha = 0.1 * level;
+  ctx.globalAlpha = 0.13 * level;
   keyPath(ctx, x - 5, keyTop - 4, w + 10, keyH + 8, 9);
   ctx.fill();
-  ctx.globalAlpha = 0.16 * level;
+  ctx.globalAlpha = 0.2 * level;
   keyPath(ctx, x - 2.5, keyTop - 2, w + 5, keyH + 4, 7);
   ctx.fill();
   ctx.restore();
@@ -155,10 +155,10 @@ function paintBlackLit(ctx, key, opts) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = color;
-  ctx.globalAlpha = 0.1 * level;
+  ctx.globalAlpha = 0.13 * level;
   keyPath(ctx, box.x - 4, box.y - 3, box.w + 8, box.h + 6, 8);
   ctx.fill();
-  ctx.globalAlpha = 0.17 * level;
+  ctx.globalAlpha = 0.21 * level;
   keyPath(ctx, box.x - 2, box.y - 1.5, box.w + 4, box.h + 3, 6);
   ctx.fill();
   ctx.restore();
