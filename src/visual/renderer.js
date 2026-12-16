@@ -61,6 +61,7 @@ export function createRenderer(canvas) {
   let noiseCanvas = null;
   let songRef = null;
   let energy = 0;
+  let lineEnergy = 0;
   let combo = 0;
   let maxCombo = 0;
   let comboScale = 1;
@@ -628,28 +629,29 @@ export function createRenderer(canvas) {
     ctx.globalCompositeOperation = 'lighter';
     if (glowLineEnabled()) {
       const color = effectiveGlowLineColor();
-      const boost = 0.78 + energy * 0.22;
-      const reach = 44 + energy * 18;
+      const boost = 0.86 + lineEnergy * 0.14;
+      const reach = 88 + lineEnergy * 26;
       const up = ctx.createLinearGradient(0, hitY - reach, 0, hitY);
       up.addColorStop(0, rgba(color, 0));
-      up.addColorStop(0.42, rgba(color, 0.07 * boost));
-      up.addColorStop(0.78, rgba(color, 0.22 * boost));
-      up.addColorStop(1, rgba(color, 0.55 * boost));
+      up.addColorStop(0.35, rgba(color, 0.045 * boost));
+      up.addColorStop(0.66, rgba(color, 0.13 * boost));
+      up.addColorStop(0.88, rgba(color, 0.3 * boost));
+      up.addColorStop(1, rgba(color, 0.5 * boost));
       ctx.fillStyle = up;
       ctx.fillRect(0, hitY - reach, width, reach);
-      const rim = ctx.createLinearGradient(0, hitY - 10, 0, hitY);
+      const rim = ctx.createLinearGradient(0, hitY - 16, 0, hitY);
       rim.addColorStop(0, rgba(color, 0));
-      rim.addColorStop(1, rgba(color, 0.52 * boost));
+      rim.addColorStop(1, rgba(color, 0.42 * boost));
       ctx.fillStyle = rim;
-      ctx.fillRect(0, hitY - 10, width, 10);
-      const spill = ctx.createLinearGradient(0, hitY, 0, hitY + 7);
-      spill.addColorStop(0, rgba(color, 0.32 * boost));
+      ctx.fillRect(0, hitY - 16, width, 16);
+      const spill = ctx.createLinearGradient(0, hitY, 0, hitY + 10);
+      spill.addColorStop(0, rgba(color, 0.24 * boost));
       spill.addColorStop(1, rgba(color, 0));
       ctx.fillStyle = spill;
-      ctx.fillRect(0, hitY, width, 7);
-      ctx.fillStyle = rgba(color, 0.95 * boost);
+      ctx.fillRect(0, hitY, width, 10);
+      ctx.fillStyle = rgba(color, 0.9 * boost);
       ctx.fillRect(0, hitY - 1.5, width, 2.5);
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.82 * boost)})`;
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.8 * boost)})`;
       ctx.fillRect(0, hitY, width, 1);
     } else {
       ctx.fillStyle = rgba(PALETTE.accent, 0.22 * a);
@@ -771,6 +773,7 @@ export function createRenderer(canvas) {
   function stepAndDraw(dt, now, songTime, playing) {
     if (!layout) resize();
     energy *= Math.exp(-dt * 1.6);
+    lineEnergy += (energy - lineEnergy) * (1 - Math.exp(-Math.max(0, dt) * 2.4));
     comboScale += (1 - comboScale) * Math.min(1, dt * 8);
     if (judge) {
       judge.life -= dt;
