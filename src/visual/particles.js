@@ -1,7 +1,7 @@
 import { rgba } from '../util.js';
 import { PALETTE } from './palette.js';
 
-const CAP = 460;
+const CAP = 640;
 const FADE_LUT = Array.from({ length: 65 }, (_, index) => {
   const alpha = index / 64;
   const appear = Math.min(1, (1 - alpha) / 0.1);
@@ -26,8 +26,8 @@ function makeSprite(hex, hot, particle) {
     glow.addColorStop(0.42, rgba(hex, 0.24));
     glow.addColorStop(1, rgba(hex, 0));
   } else {
-    glow.addColorStop(0, rgba(hex, 0.56));
-    glow.addColorStop(0.34, rgba(hex, 0.22));
+    glow.addColorStop(0, rgba(hex, 0.7));
+    glow.addColorStop(0.36, rgba(hex, 0.3));
     glow.addColorStop(1, rgba(hex, 0));
   }
   ctx.fillStyle = glow;
@@ -62,27 +62,34 @@ export function createParticles() {
     alive.push(particle);
   }
 
-  function emit({ x, y, hex, velocity = 0.6, profile = 2, density = 1, spread = 0, flash = false, soft = false }) {
+  function emit({ x, y, hex, velocity = 0.6, profile = 2, density = 1, spread = 0, flash = false, soft = false, big = false }) {
     const color = hex || palette[0] || PALETTE.accent;
     const level = Math.max(0, Math.min(3, profile | 0));
     const dens = Math.max(0, density);
     if (level <= 0 || dens <= 0) return;
     const widthScale = Math.min(2.2, Math.max(1, spread / 14));
-    const softScale = soft ? 0.62 : 1;
+    const softScale = soft ? 0.55 : 1;
     let wispsBase = 0;
     let motesBase = 0;
     let showFlash = false;
+    let rings = 0;
+    let sparks = 0;
     if (level === 1) {
-      motesBase = 5 + velocity * 4;
+      motesBase = 9 + velocity * 6;
+      rings = soft ? 0 : 1;
     } else if (level === 2) {
-      wispsBase = 4 + velocity * 3;
-      motesBase = 7 + velocity * 5;
+      wispsBase = 6 + velocity * 4;
+      motesBase = 13 + velocity * 9;
       showFlash = flash;
+      rings = soft ? 0 : 2;
     } else {
-      wispsBase = (4 + velocity * 3) * 1.3;
-      motesBase = (7 + velocity * 5) * 1.35;
+      wispsBase = (6 + velocity * 4) * 1.4;
+      motesBase = (13 + velocity * 9) * 1.5;
       showFlash = flash;
+      rings = soft ? 0 : 3;
+      sparks = soft ? 0 : 3;
     }
+    if (big && !soft) rings += 1;
     const inkSpread = spread || 16;
     const moteSpread = spread || 12;
     const wisps = Math.round(wispsBase * widthScale * dens * softScale);
@@ -95,10 +102,10 @@ export function createParticles() {
         y: y - Math.random() * 7,
         vx: Math.sin(lean) * speed * 0.42,
         vy: -speed * (0.1 + Math.random() * 0.14),
-        life: 0.9 + Math.random() * 0.5,
+        life: 1.3 + Math.random() * 0.9,
         hex: color,
-        size: 4.2 + Math.random() * 5.25,
-        grow: 4.2 + Math.random() * 5.25,
+        size: 4.6 + Math.random() * 5.6,
+        grow: 4.2 + Math.random() * 5.6,
         jitter: 16 + Math.random() * 12,
         spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2
@@ -115,14 +122,36 @@ export function createParticles() {
         y: y - Math.random() * 4,
         vx: Math.cos(angle) * speed * 0.32,
         vy: Math.sin(angle) * speed,
-        life: 1.0 + Math.random() * 0.7,
+        life: 1.3 + Math.random() * 0.9,
         hex: color,
-        size: 0.735 + Math.random() * 0.735,
+        size: 0.85 + Math.random() * 0.85,
         jitter: 9 + Math.random() * 9,
         spin: (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random() * 1.2),
         phase: Math.random() * Math.PI * 2,
-        dim: 0.58
+        dim: 0.7
       });
+    }
+
+    if (level >= 2 && dens > 0) {
+      const stars = Math.max(1, Math.round(3 * dens));
+      for (let i = 0; i < stars; i++) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.1;
+        const speed = 34 + Math.random() * 46;
+        spawn({
+          type: 'mote',
+          x: x + (Math.random() - 0.5) * (spread || 12),
+          y: y - Math.random() * 4,
+          vx: Math.cos(angle) * speed * 0.36,
+          vy: Math.sin(angle) * speed,
+          life: 1.5 + Math.random() * 0.8,
+          hex: color,
+          size: 1.5 + Math.random() * 0.6,
+          jitter: 8 + Math.random() * 8,
+          spin: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.0),
+          phase: Math.random() * Math.PI * 2,
+          dim: 0.9
+        });
+      }
     }
 
     if (showFlash) {
@@ -134,7 +163,34 @@ export function createParticles() {
         vy: -5,
         life: 0.18,
         hex: color,
-        size: 3.675 + velocity * 2.1
+        size: 4.5 + velocity * 2.4
+      });
+    }
+    for (let i = 0; i < rings; i++) {
+      spawn({
+        type: 'ring',
+        x,
+        y: y - 1,
+        vx: 0,
+        vy: -2,
+        life: 0.34 + i * 0.06,
+        hex: color,
+        size: 3 + i * 2,
+        grow: 110 + i * 26
+      });
+    }
+    for (let i = 0; i < sparks; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+      const sp = 40 + Math.random() * 60;
+      spawn({
+        type: 'spark',
+        x: x + (Math.random() - 0.5) * 14,
+        y: y - 2,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.28 + Math.random() * 0.18,
+        hex: color,
+        size: 0.9
       });
     }
   }
@@ -149,7 +205,8 @@ export function createParticles() {
       profile: level,
       density: density * (big ? 1.18 : 1),
       spread,
-      flash: true
+      flash: true,
+      big
     });
   }
 
@@ -224,8 +281,13 @@ export function createParticles() {
         continue;
       }
       if (particle.type === 'spark') {
-        particle.vy += 260 * dt;
+        particle.vy += 220 * dt;
         particle.vx *= sparkDamp;
+      } else if (particle.type === 'ring') {
+        particle.size += (particle.grow || 0) * dt;
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        continue;
       } else if (particle.type === 'ink') {
         drift(particle, dt, 22, 8, inkDamp);
         particle.size = Math.min(18, particle.size + (particle.grow || 0) * dt);
@@ -265,15 +327,24 @@ export function createParticles() {
         ctx.moveTo(particle.x, particle.y);
         ctx.lineTo(particle.x - particle.vx * 0.02, particle.y - particle.vy * 0.02);
         ctx.stroke();
+      } else if (particle.type === 'ring') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.55, fade * 0.75);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
       } else if (particle.type === 'ink') {
         const sprite = makeSprite(color, false, particle);
         const size = particle.size * (0.85 + (1 - alpha) * 0.25);
-        ctx.globalAlpha = Math.min(0.18, fade * 0.22);
+        ctx.globalAlpha = Math.min(0.26, fade * 0.3);
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
       } else if (particle.type === 'flash') {
         const sprite = makeSprite(color, false, particle);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.2, fade * 0.22);
+        ctx.globalAlpha = Math.min(0.34, fade * 0.38);
         const size = particle.size;
         ctx.drawImage(sprite, particle.x - size, particle.y - size, size * 2, size * 2);
         ctx.globalCompositeOperation = 'source-over';
@@ -289,7 +360,7 @@ export function createParticles() {
       const sprite = makeSprite(color, true, particle);
       const core = Math.max(0.7, particle.size * 0.7);
       const halo = core * 2.1;
-      ctx.globalAlpha = Math.min(0.72, fade * 0.88);
+      ctx.globalAlpha = Math.min(0.85, fade * 0.95);
       ctx.drawImage(sprite, particle.x - halo, particle.y - halo, halo * 2, halo * 2);
     }
     ctx.restore();

@@ -892,7 +892,8 @@ body.chrome-hidden #btn-open { display: block; }
   height: 152px;
   overflow: hidden;
   pointer-events: none;
-  animation: fade-in 0.25s ease both;
+  animation: fade-in 0.25s ease;
+  transition: opacity 0.25s ease;
 }
 #score-blur-strong,
 #score-blur-soft {
@@ -909,6 +910,9 @@ body.chrome-hidden #btn-open { display: block; }
 }
 body.score-visible #score-blur-strong,
 body.score-visible #score-blur-soft { opacity: 1; }
+body.result-visible #score-strip { opacity: 0; }
+body.result-visible #score-blur-strong,
+body.result-visible #score-blur-soft { opacity: 0; }
 #score-blur-strong {
   backdrop-filter: blur(10px) saturate(115%);
   -webkit-backdrop-filter: blur(10px) saturate(115%);
