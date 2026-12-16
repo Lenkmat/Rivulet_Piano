@@ -72,24 +72,19 @@ export function createParticles() {
     let wispsBase = 0;
     let motesBase = 0;
     let showFlash = false;
-    let rings = 0;
     let sparks = 0;
     if (level === 1) {
       motesBase = 9 + velocity * 6;
-      rings = soft ? 0 : 1;
     } else if (level === 2) {
       wispsBase = 6 + velocity * 4;
       motesBase = 13 + velocity * 9;
       showFlash = flash;
-      rings = soft ? 0 : 2;
     } else {
       wispsBase = (6 + velocity * 4) * 1.4;
       motesBase = (13 + velocity * 9) * 1.5;
       showFlash = flash;
-      rings = soft ? 0 : 3;
       sparks = soft ? 0 : 3;
     }
-    if (big && !soft) rings += 1;
     const inkSpread = spread || 16;
     const moteSpread = spread || 12;
     const wisps = Math.round(wispsBase * widthScale * dens * softScale);
@@ -164,19 +159,6 @@ export function createParticles() {
         life: 0.18,
         hex: color,
         size: 4.5 + velocity * 2.4
-      });
-    }
-    for (let i = 0; i < rings; i++) {
-      spawn({
-        type: 'ring',
-        x,
-        y: y - 1,
-        vx: 0,
-        vy: -2,
-        life: 0.34 + i * 0.06,
-        hex: color,
-        size: 3 + i * 2,
-        grow: 110 + i * 26
       });
     }
     for (let i = 0; i < sparks; i++) {
@@ -283,11 +265,6 @@ export function createParticles() {
       if (particle.type === 'spark') {
         particle.vy += 220 * dt;
         particle.vx *= sparkDamp;
-      } else if (particle.type === 'ring') {
-        particle.size += (particle.grow || 0) * dt;
-        particle.x += particle.vx * dt;
-        particle.y += particle.vy * dt;
-        continue;
       } else if (particle.type === 'ink') {
         drift(particle, dt, 22, 8, inkDamp);
         particle.size = Math.min(18, particle.size + (particle.grow || 0) * dt);
@@ -327,15 +304,6 @@ export function createParticles() {
         ctx.moveTo(particle.x, particle.y);
         ctx.lineTo(particle.x - particle.vx * 0.02, particle.y - particle.vy * 0.02);
         ctx.stroke();
-      } else if (particle.type === 'ring') {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.55, fade * 0.75);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalCompositeOperation = 'source-over';
       } else if (particle.type === 'ink') {
         const sprite = makeSprite(color, false, particle);
         const size = particle.size * (0.85 + (1 - alpha) * 0.25);

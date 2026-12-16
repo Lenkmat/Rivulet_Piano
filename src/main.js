@@ -17,6 +17,9 @@ const defaults = {
   voice: 'salamander',
   particle: 2,
   effects: 80,
+  flowLines: true,
+  glowLine: false,
+  glowLineColor: '#5B8DEF',
   noteColors: [],
   flow: 78,
   volume: 82,
@@ -33,6 +36,10 @@ const defaults = {
   scoreMode: 'manual',
   exportParticle: 'current',
   exportGlow: 100,
+  exportParticleScale: 80,
+  exportFlow: true,
+  exportGlowLine: false,
+  exportGlowLineColor: '#5B8DEF',
   exportScore: false,
   exportScoreHeight: 35,
   exportScoreBlur: 6,
@@ -88,6 +95,20 @@ const els = {
   exportFps: $('export-fps'),
   exportAudio: $('chk-export-audio'),
   exportParticle: $('export-particle'),
+  exportParticleScale: $('export-particle-scale'),
+  exportParticleScaleLabel: $('export-particle-scale-label'),
+  chkExportFlow: $('chk-export-flow'),
+  chkExportGlowLine: $('chk-export-glow-line'),
+  exportGlowLineColor: $('export-glow-line-color'),
+  exportGlowLineColorLabel: $('export-glow-line-color-label'),
+  exportMask: $('export-mask'),
+  exportSetup: $('export-setup'),
+  exportRunning: $('export-running'),
+  exportSub: $('export-sub'),
+  btnExportClose: $('btn-export-close'),
+  btnExportStart: $('btn-export-start'),
+  btnExportAbort: $('btn-export-abort'),
+  exportRunningActions: $('export-running-actions'),
   exportGlow: $('export-glow'),
   exportGlowLabel: $('export-glow-label'),
   chkExportScore: $('chk-export-score'),
@@ -113,6 +134,9 @@ const els = {
   flow: $('flow'),
   effects: $('effects'),
   effectsLabel: $('effects-label'),
+  chkFlow: $('chk-flow'),
+  glowLine: $('chk-glow-line'),
+  glowLineColor: $('glow-line-color'),
   colorFrom: $('color-from'),
   colorTo: $('color-to'),
   colorValue: $('color-value'),
@@ -156,6 +180,8 @@ let seeking = false;
 let videoMode = null;
 let exportPhase = null;
 let pendingVideo = null;
+let exportAbort = null;
+let autoScoreBusy = false;
 let toastTimer = 0;
 let frameAcc = 0;
 let currentSettingsPage = 'voice';
@@ -316,6 +342,50 @@ function renderColorList() {
   });
 }
 
+function refreshScorePanel() {
+  const manual = settings.scoreMode === 'manual';
+  const panel = $('score-manual-panel');
+  if (panel) panel.hidden = !manual;
+  if (!els.scoreStatus) return;
+  const loaded = !!(score && score.isLoaded());
+  if (els.scoreClear) els.scoreClear.hidden = !(manual && loaded);
+  if (els.scoreEmpty) {
+    els.scoreEmpty.textContent = manual
+      ? '选择 MusicXML / MXL 谱面后将在这里显示谱表'
+      : (engine.getSong() ? '正在生成谱表…' : '载入曲目后自动生成谱表');
+  }
+  if (!settings.score) {
+    els.scoreStatus.textContent = manual ? '开启后可选择 MusicXML / MXL 谱面文件' : '开启后按当前 MIDI 自动生成谱表（仅供参考）';
+    return;
+  }
+  if (manual) {
+    if (!loaded) els.scoreStatus.textContent = '请选择 MusicXML / MXL 谱面文件';
+  } else if (!engine.getSong()) {
+    els.scoreStatus.textContent = '载入曲目后会自动生成谱表（仅供参考）';
+  } else if (!loaded) {
+    els.scoreStatus.textContent = '正在自动生成谱表…';
+  }
+}
+
+function generateAutoScore() {
+  const song = engine.getSong();
+  if (!song || autoScoreBusy || settings.scoreMode !== 'auto' || !settings.score) return;
+  autoScoreBusy = true;
+  refreshScorePanel();
+  ensureScore().then((instance) => instance.fromSong(song)).then((ok) => {
+    autoScoreBusy = false;
+    if (engine.getSong() !== song || settings.scoreMode !== 'auto' || !settings.score) return;
+    els.scoreEmpty.hidden = ok;
+    els.scoreStatus.textContent = ok
+      ? `已自动识别《${song.title}》的谱表（仅作参考）`
+      : `自动识别失败${score && score.error() ? '：' + score.error() : ''}，可改用上传谱面`;
+  }).catch(() => { autoScoreBusy = false; });
+}
+
+function requestScoreFile() {
+  $('file-score').click();
+}
+
 function applySettings() {
   if (!engine.voices[settings.voice]) settings.voice = 'salamander';
   renderer.setMode(settings.mode);
@@ -351,6 +421,17 @@ function applySettings() {
   els.effectsLabel.textContent = `${settings.effects}%`;
   renderer.setEffectScale(settings.effects / 100);
   setNoteColorRanges(settings.noteColors || []);
+  els.chkFlow.checked = settings.flowLines !== false;
+  els.glowLine.checked = settings.glowLine === true;
+  els.glowLineColor.value = settings.glowLineColor || '#5B8DEF';
+  renderer.setShowFlow(settings.flowLines !== false);
+  renderer.setGlowLine(settings.glowLine === true, settings.glowLineColor || '#5B8DEF');
+  els.exportParticleScale.value = String(settings.exportParticleScale ?? 80);
+  els.exportParticleScaleLabel.textContent = `${settings.exportParticleScale ?? 80}%`;
+  els.chkExportFlow.checked = settings.exportFlow !== false;
+  els.chkExportGlowLine.checked = settings.exportGlowLine === true;
+  els.exportGlowLineColor.value = settings.exportGlowLineColor || '#5B8DEF';
+  els.exportGlowLineColorLabel.textContent = String(settings.exportGlowLineColor || '#5B8DEF').toUpperCase();
   els.flow.value = settings.flow;
   els.flowLabel.textContent = flowText(settings.flow);
   els.dark.value = settings.darkness;
@@ -371,7 +452,8 @@ function applySettings() {
   els.exportAudio.checked = settings.exportAudio;
   els.chkScore.checked = settings.score;
   els.scoreMode.value = settings.scoreMode;
-  els.scoreStrip.hidden = !settings.score;
+  els.scoreStrip.hidden = !settings.score || !engine.getSong();
+  refreshScorePanel();
   els.exportParticle.value = settings.exportParticle;
   els.exportGlow.value = String(settings.exportGlow);
   els.exportGlowLabel.textContent = `${settings.exportGlow}%`;
@@ -416,22 +498,11 @@ function sync() {
   els.exportVideo.disabled = videoMode != null || exporting;
   els.songClear.disabled = !song || exporting;
   $('welcome').hidden = !!song;
-  els.scoreStrip.hidden = !settings.score;
+  els.scoreStrip.hidden = !settings.score || !song;
   if (settings.score && song) {
-    if (settings.scoreMode === 'auto' && !(score && score.isLoaded())) {
-      ensureScore().then((instance) => instance.fromSong(song)).then((ok) => {
-        els.scoreEmpty.hidden = ok;
-        els.scoreStatus.textContent = ok ? `已自动识别《${song.title}》的谱表（仅作参考）` : `自动识别失败${score && score.error() ? '：' + score.error() : ''}，可改为自行上传谱面`;
-      });
-    }
+    if (settings.scoreMode === 'auto' && !(score && score.isLoaded())) generateAutoScore();
     els.scoreEmpty.hidden = !!(score && score.isLoaded());
   }
-  els.exportFps.disabled = exporting;
-  els.exportAudio.disabled = exporting;
-  els.chkExportScore.disabled = exporting;
-  els.exportScoreHeight.disabled = exporting;
-  els.exportScoreBlur.disabled = exporting;
-  els.exportScoreOpacity.disabled = exporting;
   const titleText = song ? song.title : 'Rivulet Piano';
   const lengthText = song ? formatTime(song.duration) : '未载入曲目';
   els.title.textContent = titleText;
@@ -482,8 +553,10 @@ function loadSong(song, filename) {
   if (fallback && isGenericTitle(song.title)) song.title = fallback;
   if (!song.title) song.title = '未命名曲目';
   if (!song.author) song.author = song.composer || '';
-  if (score) score.clear();
+  if (score && settings.scoreMode === 'auto') score.clear();
+  autoScoreBusy = false;
   engine.load(song);
+  refreshScorePanel();
   if (!song.notes.length) toast('没有可演奏的音符。如果这是打击乐，勾选包含打击乐后再试');
   else if (settings.mode === 'free') setMode('auto');
   else sync();
@@ -503,7 +576,9 @@ function clearSong() {
   if (exportPhase) return;
   lastBuffer = null;
   lastName = '';
-  if (score) score.clear();
+  if (score && settings.scoreMode === 'auto') score.clear();
+  autoScoreBusy = false;
+  refreshScorePanel();
   engine.stop();
   engine.load(null);
   if (settings.mode !== 'free') setMode('free');
@@ -628,11 +703,59 @@ async function toggleVideo() {
   }
 }
 
+function showExportSetup() {
+  $('export-title').textContent = '导出整曲视频';
+  els.exportSub.hidden = false;
+  const song = engine.getSong();
+  els.exportSub.textContent = `1080p MP4${song ? ` · ${formatTime(song.duration)}` : ''} · 可直接调整导出参数`;
+  els.exportSetup.hidden = false;
+  els.exportRunning.hidden = true;
+  $('export-actions').hidden = true;
+  els.exportRunningActions.hidden = false;
+  els.btnExportAbort.hidden = false;
+  els.btnExportAbort.disabled = false;
+  els.btnExportAbort.textContent = '取消导出';
+}
+
+function showExportRunning() {
+  els.exportSetup.hidden = true;
+  els.exportRunning.hidden = false;
+  els.exportSub.hidden = true;
+  $('export-actions').hidden = true;
+  els.exportRunningActions.hidden = false;
+  els.btnExportAbort.hidden = false;
+  els.btnExportAbort.disabled = false;
+  els.btnExportAbort.textContent = '取消导出';
+}
+
+function openExportDialog() {
+  if (exportPhase) {
+    if (exportPhase === 'setup') els.exportMask.hidden = false;
+    return;
+  }
+  if (capture.active) return toast('请先停止当前录制');
+  const song = engine.getSong();
+  if (!song?.notes.length) return toast('请先导入曲目或播放演示曲');
+  exportPhase = 'setup';
+  els.exportMask.hidden = false;
+  showExportSetup();
+  sync();
+}
+
+function closeExportDialog() {
+  if (exportPhase && exportPhase !== 'setup') return;
+  exportPhase = null;
+  els.exportMask.hidden = true;
+  showExportSetup();
+  sync();
+}
+
 function beginExportScreen() {
   pendingVideo = null;
   exportPhase = 'render';
+  els.exportMask.hidden = false;
+  showExportRunning();
   $('export-title').textContent = '正在导出视频';
-  $('export-actions').hidden = true;
   $('export-note').textContent = '正在直接渲染整曲，并写入磁盘。可以先去别的窗口，不要关闭这个页面。完成后会自动弹出下载。';
   $('export-bar-fill').style.width = '0%';
   $('export-progress').textContent = '0%';
@@ -647,7 +770,7 @@ function showExportProgress(ratio, note, detail) {
 }
 
 async function exportSongVideo() {
-  if (exportPhase) return;
+  if (exportPhase && exportPhase !== 'setup') return;
   if (capture.active) return toast('请先停止当前录制');
   const song = engine.getSong();
   if (!song?.notes.length) return toast('请先导入曲目或播放演示曲');
@@ -655,9 +778,12 @@ async function exportSongVideo() {
   const prevLoop = engine.isLoop();
   let suspended = false;
   let capturing = false;
+  let aborted = false;
   const releaseHold = engine.holdExport();
   const filename = `Rivulet-Piano-${safeName(song.title)}.mp4`;
   navigator.storage?.persist?.();
+  const controller = new AbortController();
+  exportAbort = controller;
   try {
     engine.pause();
     engine.setLoop(false);
@@ -672,7 +798,11 @@ async function exportSongVideo() {
     capturing = true;
     renderer.setExportEffects({
       particle: settings.exportParticle === 'current' ? settings.particle : Number(settings.exportParticle),
-      glow: settings.exportGlow / 100
+      glow: settings.exportGlow / 100,
+      particleScale: (settings.exportParticleScale ?? 80) / 100,
+      flow: settings.exportFlow !== false,
+      glowLine: settings.exportGlowLine === true,
+      glowLineColor: settings.exportGlowLineColor || '#5B8DEF'
     });
     renderer.prepareExport(song);
     let exportScoreReady = false;
@@ -699,6 +829,7 @@ async function exportSongVideo() {
       fps: settings.exportFps,
       audio: settings.exportAudio,
       filename,
+      signal: controller.signal,
       paint: (songTime, dt, now) => {
         renderer.paintExport(songTime, dt, now);
         if (exportScoreReady && score) {
@@ -719,8 +850,14 @@ async function exportSongVideo() {
       toast('没有生成视频');
     }
   } catch (error) {
-    toast(error?.message || '导出失败');
+    if (error?.name === 'AbortError') {
+      aborted = true;
+      toast('已取消导出');
+    } else {
+      toast(error?.message || '导出失败');
+    }
   } finally {
+    exportAbort = null;
     if (score) score.endExport();
     renderer.setExportEffects({});
     releaseHold();
@@ -731,15 +868,22 @@ async function exportSongVideo() {
     engine.setLoop(prevLoop);
     if (pendingVideo) {
       exportPhase = 'done';
+      els.exportMask.hidden = false;
+      showExportRunning();
       $('export-title').textContent = '导出完成';
       $('export-note').textContent = `视频已写入这个浏览器（${formatBytes(pendingVideo.size)}）。下载会自动开始。如果没有弹出，或这个页面被关掉，重新打开后仍可点「保存视频」。存完再点「完成」。`;
       $('export-bar-fill').style.width = '100%';
       $('export-progress').textContent = '100%';
       $('export-actions').hidden = false;
-    } else {
+      els.exportRunningActions.hidden = true;
+    } else if (aborted) {
       exportPhase = null;
-      $('export-title').textContent = '正在导出视频';
-      $('export-actions').hidden = true;
+      els.exportMask.hidden = true;
+      showExportSetup();
+    } else {
+      exportPhase = 'setup';
+      els.exportMask.hidden = false;
+      showExportSetup();
     }
     if (prevMode !== settings.mode) setMode(prevMode);
     else sync();
@@ -1093,7 +1237,39 @@ function bindControls() {
     settings.effects = Number(els.effects.value);
     els.effectsLabel.textContent = `${settings.effects}%`;
     renderer.setEffectScale(settings.effects / 100);
-  setNoteColorRanges(settings.noteColors || []);
+    saveSettings();
+  };
+  els.chkFlow.onchange = () => {
+    settings.flowLines = els.chkFlow.checked;
+    renderer.setShowFlow(settings.flowLines);
+    saveSettings();
+  };
+  els.glowLine.onchange = () => {
+    settings.glowLine = els.glowLine.checked;
+    renderer.setGlowLine(settings.glowLine, settings.glowLineColor);
+    saveSettings();
+  };
+  els.glowLineColor.oninput = () => {
+    settings.glowLineColor = els.glowLineColor.value;
+    renderer.setGlowLine(settings.glowLine, settings.glowLineColor);
+    saveSettings();
+  };
+  els.exportParticleScale.oninput = () => {
+    settings.exportParticleScale = Number(els.exportParticleScale.value);
+    els.exportParticleScaleLabel.textContent = `${settings.exportParticleScale}%`;
+    saveSettings();
+  };
+  els.chkExportFlow.onchange = () => {
+    settings.exportFlow = els.chkExportFlow.checked;
+    saveSettings();
+  };
+  els.chkExportGlowLine.onchange = () => {
+    settings.exportGlowLine = els.chkExportGlowLine.checked;
+    saveSettings();
+  };
+  els.exportGlowLineColor.oninput = () => {
+    settings.exportGlowLineColor = els.exportGlowLineColor.value;
+    els.exportGlowLineColorLabel.textContent = settings.exportGlowLineColor.toUpperCase();
     saveSettings();
   };
   els.flow.oninput = () => {
@@ -1150,28 +1326,34 @@ function bindControls() {
   };
   els.chkScore.onchange = () => {
     settings.score = els.chkScore.checked;
-    els.scoreStrip.hidden = !settings.score;
-    if (settings.score && settings.scoreMode === 'auto' && engine.getSong()) {
-      ensureScore().then((instance) => instance.fromSong(engine.getSong()));
-    }
     saveSettings();
+    refreshScorePanel();
+    if (settings.score) {
+      if (settings.scoreMode === 'auto') {
+        if (engine.getSong()) generateAutoScore();
+      } else if (!(score && score.isLoaded())) {
+        requestScoreFile();
+      }
+    }
     sync();
   };
   els.scoreMode.onchange = () => {
     settings.scoreMode = els.scoreMode.value;
     if (score) score.clear();
-    if (settings.scoreMode === 'auto' && engine.getSong() && settings.score) {
-      ensureScore().then((instance) => instance.fromSong(engine.getSong())).then((ok) => {
-        els.scoreEmpty.hidden = ok;
-        els.scoreStatus.textContent = ok ? '已自动识别谱表（仅作参考）' : '自动识别失败，可改为自行上传谱面';
-      });
-    } else {
-      els.scoreEmpty.hidden = false;
-      els.scoreStatus.textContent = '支持 MusicXML / MXL；默认由你上传谱面';
-    }
+    autoScoreBusy = false;
+    els.scoreEmpty.hidden = false;
     saveSettings();
+    refreshScorePanel();
+    if (settings.score) {
+      if (settings.scoreMode === 'auto') {
+        if (engine.getSong()) generateAutoScore();
+      } else if (!(score && score.isLoaded())) {
+        requestScoreFile();
+      }
+    }
+    sync();
   };
-  els.scoreUpload.onclick = () => $('file-score').click();
+  els.scoreUpload.onclick = () => requestScoreFile();
   $('file-score').onchange = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -1179,28 +1361,53 @@ function bindControls() {
     els.scoreStatus.textContent = '正在读取谱面…';
     const ok = await (await ensureScore()).fromFile(file);
     els.scoreEmpty.hidden = ok;
-    if (ok && settings.scoreMode === 'auto') {
-      settings.scoreMode = 'manual';
-      els.scoreMode.value = 'manual';
+    if (ok) {
+      if (settings.scoreMode !== 'manual') {
+        settings.scoreMode = 'manual';
+        els.scoreMode.value = 'manual';
+      }
+      if (!settings.score) {
+        settings.score = true;
+        els.chkScore.checked = true;
+      }
       saveSettings();
     }
+    refreshScorePanel();
     els.scoreStatus.textContent = ok ? `已载入 ${file.name}` : '谱面读取失败，请使用 MusicXML / MXL';
+    sync();
   };
   els.scoreClear.onclick = () => {
     if (score) score.clear();
+    autoScoreBusy = false;
     els.scoreEmpty.hidden = false;
-    els.scoreStatus.textContent = '已清除谱面';
+    refreshScorePanel();
+    els.scoreStatus.textContent = settings.scoreMode === 'auto' ? '已移除谱表' : '已移除谱面';
   };
   els.video.onclick = () => toggleVideo();
-  els.exportVideo.onclick = () => exportSongVideo();
+  els.exportVideo.onclick = () => openExportDialog();
   $('btn-export-save').onclick = () => {
     if (pendingVideo) downloadBlob(pendingVideo.blob, pendingVideo.filename);
   };
+  els.btnExportClose.onclick = () => closeExportDialog();
+  els.btnExportStart.onclick = () => {
+    if (!engine.getSong()?.notes.length) return toast('请先导入曲目或播放演示曲');
+    exportSongVideo();
+  };
+  els.btnExportAbort.onclick = () => {
+    if (!exportAbort) return;
+    els.btnExportAbort.disabled = true;
+    els.btnExportAbort.textContent = '正在取消…';
+    $('export-note').textContent = '正在取消导出…';
+    exportAbort.abort();
+  };
+  els.exportMask.addEventListener('click', (event) => {
+    if (event.target === els.exportMask && exportPhase === 'setup') closeExportDialog();
+  });
   $('btn-export-done').onclick = () => {
     pendingVideo = null;
     exportPhase = null;
-    $('export-title').textContent = '正在导出视频';
-    $('export-actions').hidden = true;
+    els.exportMask.hidden = true;
+    showExportSetup();
     sessionStorage.setItem('rivulet-piano-export-dismissed', String(Date.now()));
     setTimeout(() => { deleteExportFile(); }, 180000);
     sync();
@@ -1229,7 +1436,7 @@ function bindControls() {
     if (document.hidden && videoMode === 'manual') toast('页面切到后台后，录制的视频可能会卡顿');
   });
   window.addEventListener('beforeunload', (event) => {
-    if (!exportPhase && !pendingVideo) return;
+    if ((!exportPhase || exportPhase === 'setup') && !pendingVideo) return;
     event.preventDefault();
     event.returnValue = '';
   });
@@ -1250,10 +1457,13 @@ async function restoreExport() {
   if (!saved || exportPhase || pendingVideo) return;
   pendingVideo = { blob: saved.file, filename: saved.filename, size: saved.size };
   exportPhase = 'done';
+  els.exportMask.hidden = false;
+  showExportRunning();
   $('export-title').textContent = '上次的视频还在';
   $('export-note').textContent = `上次导出的视频还在这个浏览器里（${formatBytes(saved.size)}）。点「保存视频」存到电脑，存完再点「完成」。`;
   $('export-bar-fill').style.width = '100%';
   $('export-progress').textContent = '100%';
   $('export-actions').hidden = false;
+  els.exportRunningActions.hidden = true;
   sync();
 }

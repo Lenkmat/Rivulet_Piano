@@ -220,7 +220,7 @@
         </section>
 
         <section id="settings-page-stage" class="settings-page" data-page="stage" data-title="画面" role="tabpanel" aria-labelledby="settings-tab-stage">
-          <p class="page-lead">调整背景、键盘、谱表与粒子，改动会实时生效。</p>
+          <p class="page-lead">调整背景、键盘、谱表、配色与粒子特效，改动会实时生效。</p>
           <div class="settings-grid">
             <section class="settings-card">
               <h4>背景</h4>
@@ -250,6 +250,12 @@
               <input id="flow" type="range" min="0" max="100" value="78" />
               <label class="chk"><input id="chk-labels" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示音名</span></label>
               <label class="chk"><input id="chk-grid" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">背景线</span></label>
+              <label class="chk"><input id="chk-flow" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">长音流动线</span></label>
+              <label class="chk"><input id="chk-glow-line" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">命中发光线</span></label>
+              <div class="inline-color-row">
+                <span class="color-field-label">发光线颜色</span>
+                <input id="glow-line-color" type="color" value="#5B8DEF" aria-label="发光线颜色" />
+              </div>
             </section>
 
             <section class="settings-card">
@@ -257,15 +263,17 @@
               <label class="chk"><input id="chk-score" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示谱表</span></label>
               <label class="lbl" for="score-mode">谱表来源</label>
               <select id="score-mode" hidden>
-                <option value="manual" selected>自行上传</option>
                 <option value="auto">自动识别</option>
+                <option value="manual" selected>上传谱面</option>
               </select>
               <div class="cs" data-for="score-mode"></div>
-              <div class="row">
-                <button id="btn-score-upload" type="button">上传谱面文件</button>
-                <button id="btn-score-clear" type="button">清除</button>
+              <div id="score-manual-panel">
+                <div class="row score-upload-row">
+                  <button id="btn-score-upload" type="button" class="primary">选择谱面</button>
+                  <button id="btn-score-clear" type="button">移除</button>
+                </div>
               </div>
-              <p id="score-status" class="status">支持 MusicXML / MXL；默认由你上传谱面</p>
+              <p id="score-status" class="status">开启后可选择 MusicXML / MXL 谱面文件</p>
             </section>
             <section class="settings-card wide">
               <h4>音符块配色</h4>
@@ -298,44 +306,15 @@
         </section>
 
         <section id="settings-page-video" class="settings-page" data-page="video" data-title="视频" role="tabpanel" aria-labelledby="settings-tab-video">
-          <p class="page-lead">录下当前画面，或直接导出整曲 MP4。</p>
+          <p class="page-lead">录下当前画面，或打开独立窗口导出整曲 MP4。</p>
           <div class="settings-grid">
-            <section class="settings-card">
-              <h4>导出设置</h4>
-              <label class="lbl" for="export-fps">导出帧数</label>
-              <select id="export-fps" hidden>
-                <option value="60">60 帧</option>
-                <option value="30">30 帧</option>
-              </select>
-              <div class="cs" data-for="export-fps"></div>
-              <label class="lbl" for="export-particle">导出粒子效果</label>
-              <select id="export-particle" hidden>
-                <option value="current">跟随当前</option>
-                <option value="0">关闭</option>
-                <option value="1">轻柔</option>
-                <option value="2">标准</option>
-                <option value="3">丰富</option>
-              </select>
-              <div class="cs" data-for="export-particle"></div>
-              <label class="lbl"><span>导出辉光强度</span><span id="export-glow-label">100%</span></label>
-              <input id="export-glow" type="range" min="0" max="150" step="5" value="100" />
-              <label class="chk"><input id="chk-export-score" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出谱表（需先载入谱面）</span></label>
-              <label class="lbl"><span>导出谱表高度</span><span id="export-score-height-label">35%</span></label>
-              <input id="export-score-height" type="range" min="20" max="40" step="1" value="35" />
-              <label class="lbl"><span>谱表衬底模糊</span><span id="export-score-blur-label">6</span></label>
-              <input id="export-score-blur" type="range" min="0" max="12" step="1" value="6" />
-              <label class="lbl"><span>谱表衬底不透明度</span><span id="export-score-opacity-label">70%</span></label>
-              <input id="export-score-opacity" type="range" min="0" max="100" step="5" value="70" />
-              <label class="chk"><input id="chk-export-audio" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出声音</span></label>
-            </section>
-
-            <section class="settings-card">
+            <section class="settings-card wide">
               <h4>录制与导出</h4>
               <div class="row">
                 <button id="btn-video" type="button">录制画面</button>
-                <button id="btn-export-video" type="button">导出整曲视频</button>
+                <button id="btn-export-video" type="button" class="primary">导出整曲视频</button>
               </div>
-              <p class="hint">整曲导出为 1080p MP4，可选 30 或 60 帧，也可以关掉声音。可开启导出谱表并设置高度、衬底模糊与不透明度。不用等曲子播完。画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
+              <p class="hint">「导出整曲视频」会打开独立的导出窗口：所有导出设置都在里面，可在开始前调整，导出过程中也能随时取消。整曲导出为 1080p MP4，不用等曲子播完；画面会边导出边写入这个浏览器，可以先去别的窗口，不要关闭这个页面。</p>
             </section>
           </div>
         </section>
@@ -374,13 +353,84 @@
   <div id="rec-badge" hidden><i></i><span>REC</span></div>
   <div id="export-mask" hidden role="dialog" aria-modal="true" aria-labelledby="export-title">
     <div class="export-card">
-      <h2 id="export-title">正在导出视频</h2>
-      <p id="export-note">正在直接渲染整曲，并写入磁盘。可以先去别的窗口，不要关闭这个页面。完成后会自动弹出下载。</p>
-      <div class="export-track" aria-hidden="true"><span id="export-bar-fill"></span></div>
-      <p id="export-progress">0%</p>
-      <div id="export-actions" class="export-actions" hidden>
-        <button id="btn-export-save" type="button" class="primary">保存视频</button>
-        <button id="btn-export-done" type="button">完成</button>
+      <h2 id="export-title">导出整曲视频</h2>
+      <p id="export-sub" class="export-sub">1080p MP4</p>
+      <div id="export-setup">
+        <div class="export-grid">
+          <div class="export-field">
+            <label class="lbl" for="export-fps">导出帧数</label>
+            <select id="export-fps" hidden>
+              <option value="60">60 帧</option>
+              <option value="30">30 帧</option>
+            </select>
+            <div class="cs" data-for="export-fps"></div>
+          </div>
+          <div class="export-field">
+            <label class="lbl" for="export-particle">粒子效果</label>
+            <select id="export-particle" hidden>
+              <option value="current">跟随当前</option>
+              <option value="0">关闭</option>
+              <option value="1">轻柔</option>
+              <option value="2">标准</option>
+              <option value="3">丰富</option>
+            </select>
+            <div class="cs" data-for="export-particle"></div>
+          </div>
+          <div class="export-field">
+            <label class="lbl"><span>粒子渲染倍率</span><span id="export-particle-scale-label">80%</span></label>
+            <input id="export-particle-scale" type="range" min="0" max="150" step="5" value="80" />
+          </div>
+          <div class="export-field">
+            <label class="lbl"><span>导出辉光强度</span><span id="export-glow-label">100%</span></label>
+            <input id="export-glow" type="range" min="0" max="150" step="5" value="100" />
+          </div>
+          <div class="export-field export-field-switch">
+            <label class="chk"><input id="chk-export-flow" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">长音流动线</span></label>
+          </div>
+          <div class="export-field export-field-switch">
+            <label class="chk"><input id="chk-export-glow-line" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">命中发光线</span></label>
+          </div>
+          <div class="export-field">
+            <label class="lbl"><span>发光线颜色</span><span id="export-glow-line-color-label">#5B8DEF</span></label>
+            <input id="export-glow-line-color" type="color" value="#5B8DEF" aria-label="导出发光线颜色" />
+          </div>
+          <div class="export-field export-field-switch">
+            <label class="chk"><input id="chk-export-audio" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出声音</span></label>
+          </div>
+          <div class="export-field export-field-wide">
+            <label class="chk"><input id="chk-export-score" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">导出谱表（需先载入谱面）</span></label>
+            <div class="export-score-grid">
+              <div class="export-field">
+                <label class="lbl"><span>谱表高度</span><span id="export-score-height-label">35%</span></label>
+                <input id="export-score-height" type="range" min="20" max="40" step="1" value="35" />
+              </div>
+              <div class="export-field">
+                <label class="lbl"><span>衬底模糊</span><span id="export-score-blur-label">6</span></label>
+                <input id="export-score-blur" type="range" min="0" max="12" step="1" value="6" />
+              </div>
+              <div class="export-field">
+                <label class="lbl"><span>衬底不透明度</span><span id="export-score-opacity-label">70%</span></label>
+                <input id="export-score-opacity" type="range" min="0" max="100" step="5" value="70" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="export-actions">
+          <button id="btn-export-close" type="button">取消</button>
+          <button id="btn-export-start" type="button" class="primary">开始导出</button>
+        </div>
+      </div>
+      <div id="export-running" hidden>
+        <p id="export-note">正在直接渲染整曲，并写入磁盘。可以先去别的窗口，不要关闭这个页面。完成后会自动弹出下载。</p>
+        <div class="export-track" aria-hidden="true"><span id="export-bar-fill"></span></div>
+        <p id="export-progress">0%</p>
+        <div id="export-actions" class="export-actions" hidden>
+          <button id="btn-export-save" type="button" class="primary">保存视频</button>
+          <button id="btn-export-done" type="button">完成</button>
+        </div>
+        <div id="export-running-actions" class="export-actions">
+          <button id="btn-export-abort" type="button">取消导出</button>
+        </div>
       </div>
     </div>
   </div>
