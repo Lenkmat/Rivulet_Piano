@@ -455,7 +455,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  const FLOW_MIN = 1.0;
+  const FLOW_MIN = 1.6;
   const FLOW_FADE_IN = 0.32;
   const FLOW_FADE_OUT = 0.42;
   const FLOW_CYCLE = 3.0;
@@ -463,6 +463,11 @@ export function createRenderer(canvas) {
   function smooth01(value) {
     const x = clamp(value, 0, 1);
     return x * x * (3 - 2 * x);
+  }
+
+  function flowSelected(midi, start) {
+    const raw = Math.sin((midi + 1) * 12.9898 + start * 78.233) * 43758.5453;
+    return raw - Math.floor(raw) < 0.5;
   }
 
   function fillFlowRibbon(pairs, fillStyle) {
@@ -498,7 +503,7 @@ export function createRenderer(canvas) {
     const tail = Math.max(0, head - 0.6);
     if (head - tail < 0.04) return;
     const life = Math.min(1, progress / 0.1) * Math.min(1, (1 - progress) / 0.2);
-    const alpha = opacity * smooth01(life);
+    const alpha = opacity * smooth01(life) * 0.62;
     if (alpha <= 0.01) return;
     const lift = progress * rise * 0.24;
 
@@ -580,7 +585,7 @@ export function createRenderer(canvas) {
       if (bottom > 0 && top < hitY) {
         drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, hot);
       }
-      if (note.judged !== 'miss' && note.end - note.start >= FLOW_MIN && songTime >= note.start && songTime <= note.end + FLOW_FADE_OUT) {
+      if (note.judged !== 'miss' && note.end - note.start >= FLOW_MIN && flowSelected(note.midi, note.start) && songTime >= note.start && songTime <= note.end + FLOW_FADE_OUT) {
         const fadeIn = (songTime - note.start) / FLOW_FADE_IN;
         const fadeOut = 1 - Math.max(0, songTime - note.end) / FLOW_FADE_OUT;
         const flowAlpha = smooth01(Math.min(fadeIn, fadeOut));
@@ -836,6 +841,7 @@ export function createRenderer(canvas) {
         const end = note.end ?? now;
         const duration = end - note.start;
         if (duration < FLOW_MIN) continue;
+        if (!flowSelected(note.midi, note.start)) continue;
         const sinceEnd = note.end == null ? 0 : now - note.end;
         if (sinceEnd > FLOW_FADE_OUT) continue;
         const fadeIn = (duration - FLOW_MIN) / FLOW_FADE_IN;
