@@ -405,7 +405,7 @@ function applySettings() {
   engine.setSpeed(settings.speed / 100);
   engine.setVoice(settings.voice).catch((error) => {
     console.warn(error);
-    toast('音色加载失败，已回到默认音色');
+    toast('音色加载失败，已恢复默认音色');
     settings.voice = 'salamander';
     els.voice.value = 'salamander';
     updateVoiceMeta();
@@ -538,7 +538,8 @@ function toast(message) {
   els.toast.textContent = message;
   els.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3400);
+  const duration = Math.min(5200, Math.max(2200, 1400 + String(message).length * 70));
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), duration);
 }
 
 const GENERIC_TITLE = /^(钢琴|piano|acoustic grand piano|grand piano|electric piano|untitled|未命名|未命名曲目|track\s*\d+|midi|instrument|melody|right hand|left hand|rh|lh)$/i;
@@ -557,7 +558,7 @@ function loadSong(song, filename) {
   autoScoreBusy = false;
   engine.load(song);
   refreshScorePanel();
-  if (!song.notes.length) toast('没有可演奏的音符。如果这是打击乐，勾选包含打击乐后再试');
+  if (!song.notes.length) toast('没有可演奏的音符；打击乐可在设置中开启');
   else if (settings.mode === 'free') setMode('auto');
   else sync();
 }
@@ -565,7 +566,7 @@ function loadSong(song, filename) {
 function loadDemo() {
   lastBuffer = null;
   loadSong(createDemoSong(), '星澜');
-  toast('已载入演示曲《星澜》');
+  toast('已载入《星澜》');
 }
 
 async function readBuffer(file) {
@@ -587,26 +588,26 @@ function clearSong() {
 
 async function importMidi(file) {
   if (!file) return;
-  if (file.size > 15 * 1024 * 1024) return toast('MIDI 文件太大');
+  if (file.size > 15 * 1024 * 1024) return toast('MIDI 文件过大');
   try {
     lastBuffer = await readBuffer(file);
     lastName = file.name;
     loadSong(parseMidi(lastBuffer, { includeDrums: settings.drums }), file.name);
     toast(`已导入 ${file.name}`);
   } catch (error) {
-    toast(error.message || '无法解析这个 MIDI');
+    toast(error.message || '无法解析 MIDI 文件');
   }
 }
 
 async function importImage(file) {
   if (!file) return;
-  if (file.size > 30 * 1024 * 1024) return toast('图片太大');
+  if (file.size > 30 * 1024 * 1024) return toast('图片过大');
   try {
     const bitmap = await createImageBitmap(file);
     renderer.setBackground(bitmap);
-    toast('背景已换上');
+    toast('背景已更新');
   } catch {
-    toast('这张图片打不开');
+    toast('无法读取这张图片');
   }
 }
 
@@ -617,9 +618,7 @@ async function refreshMidi() {
   } catch (error) {
     const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError' || /permission|not granted|denied/i.test(error?.message || '');
     els.midiStatus.textContent = denied ? '未授予 MIDI 权限' : '无法连接设备';
-    toast(denied
-      ? '还不能连接电钢琴。请在浏览器地址栏允许 MIDI，并用 Chrome 或 Edge 打开。'
-      : (error.message || '没有拿到 MIDI 权限'));
+    toast(denied ? '请在浏览器中允许 MIDI 权限后重试' : (error.message || '无法连接 MIDI 设备'));
   }
 }
 
@@ -649,7 +648,7 @@ function onMidi(message, input) {
     els.live.checked = false;
     engine.setLiveSound(false);
     saveSettings();
-    toast('已检测到电钢琴，已关闭电脑发声，避免声音叠在一起');
+    toast('已连接电钢琴，电脑发声已关闭');
   }
   if (message.type === 'on') engine.inputNoteOn(message.note, message.velocity);
   else if (message.type === 'off') engine.inputNoteOff(message.note);
@@ -661,7 +660,7 @@ async function togglePlay() {
   if (exportPhase) return;
   await engine.resume();
   const song = engine.getSong();
-  if (!song) return toast('请先导入 MIDI，或播放演示曲');
+  if (!song) return toast('请先导入 MIDI 或载入演示曲');
   if (engine.isPlaying()) {
     engine.pause();
     sync();
@@ -680,7 +679,7 @@ async function stopCapture() {
   const prefix = safeName(engine.getSong()?.title || 'live');
   videoMode = null;
   if (blob?.size) downloadBlob(blob, `Rivulet-Piano-${prefix}.${ext}`);
-  else toast('没有录到画面');
+  else toast('没有可保存的画面');
   sync();
 }
 
@@ -695,7 +694,7 @@ async function toggleVideo() {
     renderer.beginCapture();
     capture.start();
     videoMode = 'manual';
-    toast('开始录制画面，再点一次即可保存');
+    toast('正在录制画面，再次点击即可保存');
     sync();
   } catch (error) {
     renderer.endCapture();
@@ -733,9 +732,9 @@ function openExportDialog() {
     if (exportPhase === 'setup') els.exportMask.hidden = false;
     return;
   }
-  if (capture.active) return toast('请先停止当前录制');
+  if (capture.active) return toast('请先停止录制');
   const song = engine.getSong();
-  if (!song?.notes.length) return toast('请先导入曲目或播放演示曲');
+  if (!song?.notes.length) return toast('请先导入曲目或载入演示曲');
   exportPhase = 'setup';
   els.exportMask.hidden = false;
   showExportSetup();
@@ -771,9 +770,9 @@ function showExportProgress(ratio, note, detail) {
 
 async function exportSongVideo() {
   if (exportPhase && exportPhase !== 'setup') return;
-  if (capture.active) return toast('请先停止当前录制');
+  if (capture.active) return toast('请先停止录制');
   const song = engine.getSong();
-  if (!song?.notes.length) return toast('请先导入曲目或播放演示曲');
+  if (!song?.notes.length) return toast('请先导入曲目或载入演示曲');
   const prevMode = settings.mode;
   const prevLoop = engine.isLoop();
   let suspended = false;
@@ -815,7 +814,7 @@ async function exportSongVideo() {
           exportScoreReady = await instance.prepareExport();
           if (!exportScoreReady) els.scoreStrip.hidden = wasHidden;
         } else {
-          toast('尚未载入谱面，导出视频不包含谱表');
+          toast('未载入谱面，本次导出不含谱表');
         }
       } catch {
         exportScoreReady = false;
@@ -847,7 +846,7 @@ async function exportSongVideo() {
     if (saved?.file?.size) {
       pendingVideo = { blob: saved.file, filename: saved.filename, size: saved.file.size };
     } else {
-      toast('没有生成视频');
+      toast('未生成视频');
     }
   } catch (error) {
     if (error?.name === 'AbortError') {
@@ -972,10 +971,10 @@ function toggleRecord() {
   if (engine.isRecording()) {
     lastTake = engine.stopRecording();
     const notes = lastTake.filter((event) => event.type === 'on').length;
-    toast(notes ? `录好了 ${notes} 个音符，可以导出 MIDI` : '没有录到音符');
+    toast(notes ? `已录制 ${notes} 个音符，可导出 MIDI` : '未录到音符');
   } else {
     engine.startRecording();
-    toast('正在录制你的演奏');
+    toast('正在录制演奏');
   }
   sync();
 }
@@ -1100,7 +1099,7 @@ function bindControls() {
       updateVoiceMeta();
       renderVoiceCards();
       saveSettings();
-      toast(`已切换：${engine.voices[next].name}`);
+      toast(`已切换至 ${engine.voices[next].name}`);
     } catch (error) {
       console.warn(error);
       els.voice.value = previous;
@@ -1184,13 +1183,13 @@ function bindControls() {
     try {
       loadSong(parseMidi(lastBuffer, { includeDrums: settings.drums }), lastName);
     } catch (error) {
-      toast(error.message || '重新解析失败');
+      toast(error.message || '重新解析 MIDI 失败');
     }
   };
   for (const button of els.modes) button.onclick = () => setMode(button.dataset.mode);
   els.rec.onclick = () => toggleRecord();
   els.exportMidi.onclick = () => {
-    if (!lastTake?.length) return toast('还没有录音');
+    if (!lastTake?.length) return toast('暂无可导出的录音');
     const bytes = encodeMidi(lastTake, { bpm: 120, title: 'Rivulet Piano 录音' });
     downloadBlob(new Blob([bytes], { type: 'audio/midi' }), 'Rivulet-Piano-recording.mid');
   };
@@ -1231,7 +1230,7 @@ function bindControls() {
     setNoteColorRanges(ranges);
     saveSettings();
     renderColorList();
-    toast(`已设置 ${noteLabel(from)} – ${noteLabel(to)} 的音符块颜色`);
+    toast(`已设置 ${noteLabel(from)}–${noteLabel(to)} 配色`);
   };
   els.effects.oninput = () => {
     settings.effects = Number(els.effects.value);
@@ -1390,7 +1389,7 @@ function bindControls() {
   };
   els.btnExportClose.onclick = () => closeExportDialog();
   els.btnExportStart.onclick = () => {
-    if (!engine.getSong()?.notes.length) return toast('请先导入曲目或播放演示曲');
+    if (!engine.getSong()?.notes.length) return toast('请先导入曲目或载入演示曲');
     exportSongVideo();
   };
   els.btnExportAbort.onclick = () => {
@@ -1430,10 +1429,10 @@ function bindControls() {
     if (!file) return;
     if (/\.(mid|midi)$/i.test(file.name)) importMidi(file);
     else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) importImage(file);
-    else toast('请拖入 MIDI 或图片');
+    else toast('仅支持 MIDI 或图片');
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && videoMode === 'manual') toast('页面切到后台后，录制的视频可能会卡顿');
+    if (document.hidden && videoMode === 'manual') toast('页面进入后台可能导致录制卡顿');
   });
   window.addEventListener('beforeunload', (event) => {
     if ((!exportPhase || exportPhase === 'setup') && !pendingVideo) return;
