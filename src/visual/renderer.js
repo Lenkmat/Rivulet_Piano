@@ -458,7 +458,7 @@ export function createRenderer(canvas) {
   const FLOW_MIN = 1.0;
   const FLOW_FADE_IN = 0.32;
   const FLOW_FADE_OUT = 0.42;
-  const FLOW_CYCLE = 1.9;
+  const FLOW_CYCLE = 3.0;
 
   function smooth01(value) {
     const x = clamp(value, 0, 1);
@@ -485,20 +485,21 @@ export function createRenderer(canvas) {
     if (!flowEnabled() || hitY < 80 || opacity <= 0.01) return;
     const rise = Math.min(250, Math.max(118, hitY * 0.44));
     const offset = keyWidth * 0.5 + 9;
-    const phase = time * 1.4;
+    const phase = time * 0.9;
     const progress = (((time - startTime) % FLOW_CYCLE) + FLOW_CYCLE) % FLOW_CYCLE / FLOW_CYCLE;
-    const head = Math.min(1, progress * 1.1);
-    const tail = Math.max(0, head - 0.62);
+    const head = Math.min(1, progress * 1.04);
+    const tail = Math.max(0, head - 0.6);
     if (head - tail < 0.04) return;
-    const life = Math.min(1, progress / 0.08) * Math.min(1, (1 - progress) / 0.14);
+    const life = Math.min(1, progress / 0.1) * Math.min(1, (1 - progress) / 0.2);
     const alpha = opacity * smooth01(life);
     if (alpha <= 0.01) return;
+    const lift = progress * rise * 0.24;
 
     const pointAt = (t) => {
       const u = Math.min(1, t * 2.4);
       const drift = 1 - Math.pow(1 - u, 3);
-      const sway = Math.sin(t * 5.2 + phase + cx * 0.02) * 8 * t;
-      return { x: cx + offset * drift + sway, y: hitY - 3 - t * rise };
+      const sway = Math.sin(t * 4.4 + phase + cx * 0.02) * 8 * t;
+      return { x: cx + offset * drift + sway, y: hitY - 3 - lift - t * rise };
     };
 
     const samples = 14;
@@ -546,14 +547,6 @@ export function createRenderer(canvas) {
     ctx.globalCompositeOperation = 'lighter';
     fillFlowRibbon(outer, outerGrad);
     fillFlowRibbon(inner, innerGrad);
-    ctx.fillStyle = rgba(color, 0.42 * alpha);
-    ctx.beginPath();
-    ctx.arc(headPoint.x, headPoint.y, 4.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(255,255,255,${0.9 * alpha})`;
-    ctx.beginPath();
-    ctx.arc(headPoint.x, headPoint.y, 1.7, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 
