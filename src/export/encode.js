@@ -5,6 +5,10 @@ import { createExportDisk } from './disk.js';
 
 const TAIL = 1.2;
 
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw new DOMException('已取消导出', 'AbortError');
+}
+
 function yieldToUi() {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
@@ -105,7 +109,7 @@ function videoCandidates(width, height, bitrate, fps, hardwareAcceleration) {
   }));
 }
 
-async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSlice }) {
+async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSlice, signal }) {
   const seconds = samples / sampleRate;
   const left = new Float32Array(samples);
   const right = new Float32Array(samples);
@@ -115,6 +119,7 @@ async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSli
   const reverb = 3.2;
   const slices = Math.max(1, Math.ceil(seconds / slice));
   for (let index = 0; index < slices; index++) {
+    throwIfAborted(signal);
     const sliceStart = index * slice;
     const sliceEnd = Math.min(seconds, sliceStart + slice);
     const notes = [];
@@ -184,13 +189,14 @@ function addChunk(muxer, kind, chunk, meta, fallbackDuration) {
   else muxer.addAudioChunkRaw(data, chunk.type, chunk.timestamp, duration, meta);
 }
 
-async function encodeAudio(encoder, buffer, failed, backpressure) {
+async function encodeAudio(encoder, buffer, failed, backpressure, signal) {
   const rate = buffer.sampleRate;
   const left = buffer.getChannelData(0);
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
   const chunk = 2048;
   const us = 1e6 / rate;
   for (let offset = 0; offset < buffer.length; offset += chunk) {
+    throwIfAborted(signal);
     failed();
     const count = Math.min(chunk, buffer.length - offset);
     const data = new Float32Array(count * 2);
@@ -213,7 +219,8 @@ async function encodeAudio(encoder, buffer, failed, backpressure) {
   }
 }
 
-export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio = true, filename, paint, onProgress }) {
+export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio = true, filename, paint, onProgress, signal }) {
+  throwIfAborted(signal);
   const framesPerSecond = Number(fps) === 30 ? 30 : 60;
   const withAudio = audio !== false;
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || (withAudio && typeof AudioEncoder === 'undefined')) {
@@ -225,6 +232,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
   if (width < 2 || height < 2) throw new Error('画面尺寸太小，无法导出');
 
   const bitrate = videoBitrate(width, height, framesPerSecond);
+  throwIfAborted(signal);
   const hardwareConfig = await firstSupported('video', videoCandidates(width, height, bitrate, framesPerSecond, 'prefer-hardware'));
   const videoConfig = hardwareConfig || await firstSupported('video', videoCandidates(width, height, bitrate, framesPerSecond, 'no-preference'));
   const encoderName = hardwareConfig ? '显卡编码' : '处理器编码';
@@ -239,6 +247,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
       ? '当前浏览器不能导出 60 帧的 1080p 视频，请换用最新版 Chrome 或 Edge，或先改成 30 帧'
       : '当前浏览器不能导出可拖动进度的 MP4，请换用最新版 Chrome 或 Edge');
   }
+  throwIfAborted(signal);
   if (withAudio && !audioConfig) throw new Error('当前浏览器不能导出带声音的 MP4，请换用最新版 Chrome 或 Edge，或关掉导出声音');
 
   const sampleRate = audioConfig?.sampleRate || 48000;
@@ -256,6 +265,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
       volume,
       sampleRate,
       samples,
+      signal,
       onSlice: (ratio) => {
         const pct = Math.round(3 + ratio * 7);
         onProgress?.(pct / 100, `正在生成声音，同时准备${encoderName}。可以先去别的窗口。`, `正在生成声音 ${pct}%`);
@@ -263,6 +273,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     });
   }
 
+  throwIfAborted(signal);
   const disk = createExportDisk();
   let finished = false;
   try {
@@ -329,7 +340,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     if (withAudio) {
       audioEncoder.configure(audioConfig);
       onProgress?.(0.1, `正在用${encoderName}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `10% · 0:00 / ${formatTime(song.duration)}`);
-      await encodeAudio(audioEncoder, audioBuffer, failed, audioPressure);
+      await encodeAudio(audioEncoder, audioBuffer, failed, audioPressure, signal);
       audioBuffer = null;
       await audioEncoder.flush();
       failed();
@@ -339,7 +350,9 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     }
 
     for (let i = 0; i < frameCount; i++) {
+      throwIfAborted(signal);
       failed();
+      if (i % 30 === 0) await yieldToUi();
       const wall = (i * frameUs) / 1e6;
       const songTime = Math.min(song.duration, wall * rate);
       paint(songTime, dt, wall);
@@ -380,6 +393,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     return saved;
   } catch (error) {
     if (!finished) await disk.abort();
+    if (error?.name === 'AbortError') throw error;
     if (encoderError) throw new Error(encoderError.message || '视频编码失败');
     throw error;
   } finally {

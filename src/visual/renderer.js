@@ -40,6 +40,13 @@ export function createRenderer(canvas) {
   let exportParticleLevel = null;
   let exportGlow = 1;
   let effectScale = 0.8;
+  let exportParticleScale = null;
+  let showFlow = true;
+  let exportFlow = null;
+  let glowLine = false;
+  let glowLineColor = PALETTE.accentSoft;
+  let exportGlowLine = null;
+  let exportGlowLineColor = null;
   let darkness = 0.45;
   let blur = 0;
   let showLabels = true;
@@ -116,7 +123,19 @@ export function createRenderer(canvas) {
   }
 
   function particleMul() {
-    return effectScale;
+    return exportParticleScale ?? effectScale;
+  }
+
+  function flowEnabled() {
+    return exportFlow ?? showFlow;
+  }
+
+  function glowLineEnabled() {
+    return exportGlowLine ?? glowLine;
+  }
+
+  function effectiveGlowLineColor() {
+    return exportGlowLineColor ?? glowLineColor;
   }
 
   function adaptiveDensity() {
@@ -436,6 +455,82 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  const flowPoints = [];
+  const FLOW_MIN = 1.0;
+
+  function drawFlowCurve(cx, color, startTime, time, keyWidth, strength = 1) {
+    if (!flowEnabled() || hitY < 80) return;
+    const rise = Math.min(240, Math.max(110, hitY * 0.42));
+    const steps = 20;
+    const amp = Math.min(46, keyWidth * 1.3 + 16);
+    const phase = time * 1.4;
+    flowPoints.length = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const sway = Math.sin(t * 5.2 + phase + cx * 0.02) * amp * (0.35 * t + 0.65 * t * t);
+      flowPoints.push({ x: cx + sway, y: hitY - 3 - t * rise });
+    }
+    const cycle = 1.7;
+    const progress = (((time - startTime) % cycle) + cycle) % cycle / cycle;
+    const head = Math.min(1, progress * 1.08);
+    const tail = Math.max(0, head - 0.55);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = rgba(color, 0.24 * strength);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const point = flowPoints[i];
+      if (i === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.stroke();
+
+    if (head > tail + 0.015) {
+      const headIndex = Math.min(steps, Math.max(1, Math.round(head * steps)));
+      const tailIndex = Math.max(0, Math.min(headIndex - 1, Math.floor(tail * steps)));
+      const trace = () => {
+        ctx.beginPath();
+        for (let i = tailIndex; i <= headIndex; i++) {
+          const point = flowPoints[i];
+          if (i === tailIndex) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        }
+      };
+      const grad = ctx.createLinearGradient(0, flowPoints[headIndex].y, 0, flowPoints[tailIndex].y);
+      grad.addColorStop(0, rgba(color, 0.85 * strength));
+      grad.addColorStop(0.55, rgba(color, 0.4 * strength));
+      grad.addColorStop(1, rgba(color, 0));
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 6;
+      trace();
+      ctx.stroke();
+
+      const core = ctx.createLinearGradient(0, flowPoints[headIndex].y, 0, flowPoints[tailIndex].y);
+      core.addColorStop(0, `rgba(255,255,255,${0.95 * strength})`);
+      core.addColorStop(0.35, rgba(color, 0.9 * strength));
+      core.addColorStop(1, rgba(color, 0));
+      ctx.strokeStyle = core;
+      ctx.lineWidth = 2;
+      trace();
+      ctx.stroke();
+
+      const headPoint = flowPoints[headIndex];
+      ctx.fillStyle = rgba(color, 0.45 * strength);
+      ctx.beginPath();
+      ctx.arc(headPoint.x, headPoint.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.95 * strength})`;
+      ctx.beginPath();
+      ctx.arc(headPoint.x, headPoint.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawFalling(songTime) {
     const notes = songRef.notes;
     let index = lowerBound(notes, songTime - 30);
@@ -456,7 +551,11 @@ export function createRenderer(canvas) {
         bottom = Math.min(bottom, hitY + 10);
       }
       if (bottom <= 0 || top >= hitY) continue;
-      drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, songTime >= note.start && songTime <= note.end);
+      const hot = songTime >= note.start && songTime <= note.end;
+      drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, hot);
+      if (hot && note.end - note.start >= FLOW_MIN) {
+        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, songTime, box.w, 0.7 + Math.min(1, note.velocity / 127) * 0.3);
+      }
     }
   }
 
@@ -490,12 +589,28 @@ export function createRenderer(canvas) {
     const a = (0.3 + energy * 0.45) * Math.min(1, exportGlow);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = rgba(PALETTE.accent, 0.22 * a);
-    ctx.fillRect(0, hitY - 2.5, width, 6);
-    ctx.fillStyle = rgba(PALETTE.accentSoft, 0.28 * a);
-    ctx.fillRect(0, hitY - 1, width, 2);
-    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a)})`;
-    ctx.fillRect(0, hitY, width, 1);
+    if (glowLineEnabled()) {
+      const color = effectiveGlowLineColor();
+      const boost = 0.78 + energy * 0.22;
+      const band = ctx.createLinearGradient(0, hitY - 16, 0, hitY + 10);
+      band.addColorStop(0, rgba(color, 0));
+      band.addColorStop(0.58, rgba(color, 0.34 * boost));
+      band.addColorStop(0.78, rgba(color, 0.5 * boost));
+      band.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = band;
+      ctx.fillRect(0, hitY - 16, width, 26);
+      ctx.fillStyle = rgba(color, 0.92 * boost);
+      ctx.fillRect(0, hitY - 1, width, 2);
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.72 * boost)})`;
+      ctx.fillRect(0, hitY, width, 1);
+    } else {
+      ctx.fillStyle = rgba(PALETTE.accent, 0.22 * a);
+      ctx.fillRect(0, hitY - 2.5, width, 6);
+      ctx.fillStyle = rgba(PALETTE.accentSoft, 0.28 * a);
+      ctx.fillRect(0, hitY - 1, width, 2);
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a)})`;
+      ctx.fillRect(0, hitY, width, 1);
+    }
     ctx.restore();
     if (sustain) {
       ctx.fillStyle = rgba(PALETTE.accent, 0.1);
@@ -673,6 +788,15 @@ export function createRenderer(canvas) {
     ctx.clip();
     if (songRef && mode !== 'free') drawFalling(songTime);
     else drawRising(now);
+    if (flowEnabled()) {
+      for (const note of liveNotes) {
+        if (note.end != null) continue;
+        if (now - note.start < FLOW_MIN) continue;
+        const box = noteBox(note.midi);
+        if (!box) continue;
+        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, now, box.w, 0.9);
+      }
+    }
     particles.draw(ctx, width, height);
     ctx.restore();
     const keyOpts = {
@@ -775,9 +899,20 @@ export function createRenderer(canvas) {
     setParticleLevel(level) {
       particleLevel = clamp(level | 0, 0, 3);
     },
+    setShowFlow(value) {
+      showFlow = !!value;
+    },
+    setGlowLine(enabled, color) {
+      glowLine = !!enabled;
+      if (color) glowLineColor = String(color);
+    },
     setExportEffects(effects = {}) {
       exportParticleLevel = effects.particle == null ? null : clamp(effects.particle | 0, 0, 3);
       exportGlow = clamp(effects.glow ?? 1, 0, 1.5);
+      exportParticleScale = effects.particleScale == null ? null : clamp(effects.particleScale, 0, 1.5);
+      exportFlow = effects.flow == null ? null : !!effects.flow;
+      exportGlowLine = effects.glowLine == null ? null : !!effects.glowLine;
+      exportGlowLineColor = effects.glowLineColor ? String(effects.glowLineColor) : null;
     },
     setDarkness(value) {
       darkness = clamp(value, 0, 0.85);
