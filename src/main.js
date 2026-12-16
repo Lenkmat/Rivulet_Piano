@@ -43,7 +43,7 @@ const defaults = {
   exportScore: false,
   exportScoreHeight: 35,
   exportScoreBlur: 6,
-  exportScoreOpacity: 70,
+  exportScoreOpacity: 100,
   mode: 'free',
   loop: false,
   drums: false,
@@ -811,7 +811,10 @@ async function exportSongVideo() {
         if (instance.isLoaded()) {
           const wasHidden = els.scoreStrip.hidden;
           els.scoreStrip.hidden = false;
-          exportScoreReady = await instance.prepareExport();
+          const exportCanvas = renderer.exportCanvas();
+          exportScoreReady = await instance.prepareExport({
+            targetStripHeight: Math.max(40, Math.round(exportCanvas.height * settings.exportScoreHeight / 100))
+          });
           if (!exportScoreReady) els.scoreStrip.hidden = wasHidden;
         } else {
           toast('未载入谱面，本次导出不含谱表');
