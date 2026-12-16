@@ -455,79 +455,105 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  const flowPoints = [];
   const FLOW_MIN = 1.0;
+  const FLOW_FADE_IN = 0.32;
+  const FLOW_FADE_OUT = 0.42;
+  const FLOW_CYCLE = 1.9;
 
-  function drawFlowCurve(cx, color, startTime, time, keyWidth, strength = 1) {
-    if (!flowEnabled() || hitY < 80) return;
-    const rise = Math.min(240, Math.max(110, hitY * 0.42));
-    const steps = 20;
-    const amp = Math.min(46, keyWidth * 1.3 + 16);
-    const phase = time * 1.4;
-    flowPoints.length = 0;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const sway = Math.sin(t * 5.2 + phase + cx * 0.02) * amp * (0.35 * t + 0.65 * t * t);
-      flowPoints.push({ x: cx + sway, y: hitY - 3 - t * rise });
+  function smooth01(value) {
+    const x = clamp(value, 0, 1);
+    return x * x * (3 - 2 * x);
+  }
+
+  function fillFlowRibbon(pairs, fillStyle) {
+    ctx.beginPath();
+    for (let i = 0; i < pairs.length; i++) {
+      const left = pairs[i].l;
+      if (i === 0) ctx.moveTo(left.x, left.y);
+      else ctx.lineTo(left.x, left.y);
     }
-    const cycle = 1.7;
-    const progress = (((time - startTime) % cycle) + cycle) % cycle / cycle;
-    const head = Math.min(1, progress * 1.08);
-    const tail = Math.max(0, head - 0.55);
+    for (let i = pairs.length - 1; i >= 0; i--) {
+      const right = pairs[i].r;
+      ctx.lineTo(right.x, right.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+
+  function drawFlowCurve(cx, color, startTime, time, keyWidth, opacity = 1) {
+    if (!flowEnabled() || hitY < 80 || opacity <= 0.01) return;
+    const rise = Math.min(250, Math.max(118, hitY * 0.44));
+    const offset = keyWidth * 0.5 + 9;
+    const phase = time * 1.4;
+    const progress = (((time - startTime) % FLOW_CYCLE) + FLOW_CYCLE) % FLOW_CYCLE / FLOW_CYCLE;
+    const head = Math.min(1, progress * 1.1);
+    const tail = Math.max(0, head - 0.62);
+    if (head - tail < 0.04) return;
+    const life = Math.min(1, progress / 0.08) * Math.min(1, (1 - progress) / 0.14);
+    const alpha = opacity * smooth01(life);
+    if (alpha <= 0.01) return;
+
+    const pointAt = (t) => {
+      const u = Math.min(1, t * 2.4);
+      const drift = 1 - Math.pow(1 - u, 3);
+      const sway = Math.sin(t * 5.2 + phase + cx * 0.02) * 8 * t;
+      return { x: cx + offset * drift + sway, y: hitY - 3 - t * rise };
+    };
+
+    const samples = 14;
+    const outer = [];
+    const inner = [];
+    for (let i = 0; i <= samples; i++) {
+      const u = i / samples;
+      const t = tail + (head - tail) * u;
+      const point = pointAt(t);
+      const prev = pointAt(Math.max(0, t - 0.01));
+      const next = pointAt(Math.min(1, t + 0.01));
+      let tx = next.x - prev.x;
+      let ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      tx /= len;
+      ty /= len;
+      const nx = -ty;
+      const ny = tx;
+      const profile = Math.pow(Math.sin(Math.PI * u), 0.8);
+      const halfOuter = 0.3 + 4.4 * profile;
+      const halfInner = 0.2 + 2.2 * profile;
+      outer.push({
+        l: { x: point.x + nx * halfOuter, y: point.y + ny * halfOuter },
+        r: { x: point.x - nx * halfOuter, y: point.y - ny * halfOuter }
+      });
+      inner.push({
+        l: { x: point.x + nx * halfInner, y: point.y + ny * halfInner },
+        r: { x: point.x - nx * halfInner, y: point.y - ny * halfInner }
+      });
+    }
+
+    const headPoint = pointAt(head);
+    const tailPoint = pointAt(tail);
+    const outerGrad = ctx.createLinearGradient(0, headPoint.y, 0, tailPoint.y);
+    outerGrad.addColorStop(0, rgba(color, 0.62 * alpha));
+    outerGrad.addColorStop(0.55, rgba(color, 0.28 * alpha));
+    outerGrad.addColorStop(1, rgba(color, 0));
+    const innerGrad = ctx.createLinearGradient(0, headPoint.y, 0, tailPoint.y);
+    innerGrad.addColorStop(0, `rgba(255,255,255,${0.95 * alpha})`);
+    innerGrad.addColorStop(0.3, rgba(color, 0.88 * alpha));
+    innerGrad.addColorStop(0.78, rgba(color, 0.34 * alpha));
+    innerGrad.addColorStop(1, rgba(color, 0));
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = rgba(color, 0.24 * strength);
-    ctx.lineWidth = 2;
+    fillFlowRibbon(outer, outerGrad);
+    fillFlowRibbon(inner, innerGrad);
+    ctx.fillStyle = rgba(color, 0.42 * alpha);
     ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const point = flowPoints[i];
-      if (i === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    }
-    ctx.stroke();
-
-    if (head > tail + 0.015) {
-      const headIndex = Math.min(steps, Math.max(1, Math.round(head * steps)));
-      const tailIndex = Math.max(0, Math.min(headIndex - 1, Math.floor(tail * steps)));
-      const trace = () => {
-        ctx.beginPath();
-        for (let i = tailIndex; i <= headIndex; i++) {
-          const point = flowPoints[i];
-          if (i === tailIndex) ctx.moveTo(point.x, point.y);
-          else ctx.lineTo(point.x, point.y);
-        }
-      };
-      const grad = ctx.createLinearGradient(0, flowPoints[headIndex].y, 0, flowPoints[tailIndex].y);
-      grad.addColorStop(0, rgba(color, 0.85 * strength));
-      grad.addColorStop(0.55, rgba(color, 0.4 * strength));
-      grad.addColorStop(1, rgba(color, 0));
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 6;
-      trace();
-      ctx.stroke();
-
-      const core = ctx.createLinearGradient(0, flowPoints[headIndex].y, 0, flowPoints[tailIndex].y);
-      core.addColorStop(0, `rgba(255,255,255,${0.95 * strength})`);
-      core.addColorStop(0.35, rgba(color, 0.9 * strength));
-      core.addColorStop(1, rgba(color, 0));
-      ctx.strokeStyle = core;
-      ctx.lineWidth = 2;
-      trace();
-      ctx.stroke();
-
-      const headPoint = flowPoints[headIndex];
-      ctx.fillStyle = rgba(color, 0.45 * strength);
-      ctx.beginPath();
-      ctx.arc(headPoint.x, headPoint.y, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${0.95 * strength})`;
-      ctx.beginPath();
-      ctx.arc(headPoint.x, headPoint.y, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.arc(headPoint.x, headPoint.y, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${0.9 * alpha})`;
+    ctx.beginPath();
+    ctx.arc(headPoint.x, headPoint.y, 1.7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -538,7 +564,7 @@ export function createRenderer(canvas) {
       const note = notes[index];
       if (note.start > songTime + lookAhead) break;
       if (note.judged === 'perfect' || note.judged === 'great' || note.judged === 'good') continue;
-      if (note.end < songTime - 0.4) continue;
+      if (note.end < songTime - 0.46) continue;
       const box = noteBox(note.midi);
       if (!box) continue;
       let top = yAt(note.end, songTime);
@@ -553,8 +579,13 @@ export function createRenderer(canvas) {
       if (bottom <= 0 || top >= hitY) continue;
       const hot = songTime >= note.start && songTime <= note.end;
       drawBar(box.x, top, box.w, bottom - top, note.midi, note.velocity, alpha, hot);
-      if (hot && note.end - note.start >= FLOW_MIN) {
-        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, songTime, box.w, 0.7 + Math.min(1, note.velocity / 127) * 0.3);
+      if (note.judged !== 'miss' && note.end - note.start >= FLOW_MIN && songTime >= note.start && songTime <= note.end + FLOW_FADE_OUT) {
+        const fadeIn = (songTime - note.start) / FLOW_FADE_IN;
+        const fadeOut = 1 - Math.max(0, songTime - note.end) / FLOW_FADE_OUT;
+        const flowAlpha = smooth01(Math.min(fadeIn, fadeOut));
+        if (flowAlpha > 0.01) {
+          drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, songTime, box.w, flowAlpha);
+        }
       }
     }
   }
@@ -592,16 +623,27 @@ export function createRenderer(canvas) {
     if (glowLineEnabled()) {
       const color = effectiveGlowLineColor();
       const boost = 0.78 + energy * 0.22;
-      const band = ctx.createLinearGradient(0, hitY - 16, 0, hitY + 10);
-      band.addColorStop(0, rgba(color, 0));
-      band.addColorStop(0.58, rgba(color, 0.34 * boost));
-      band.addColorStop(0.78, rgba(color, 0.5 * boost));
-      band.addColorStop(1, rgba(color, 0));
-      ctx.fillStyle = band;
-      ctx.fillRect(0, hitY - 16, width, 26);
-      ctx.fillStyle = rgba(color, 0.92 * boost);
-      ctx.fillRect(0, hitY - 1, width, 2);
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.72 * boost)})`;
+      const reach = 44 + energy * 18;
+      const up = ctx.createLinearGradient(0, hitY - reach, 0, hitY);
+      up.addColorStop(0, rgba(color, 0));
+      up.addColorStop(0.42, rgba(color, 0.07 * boost));
+      up.addColorStop(0.78, rgba(color, 0.22 * boost));
+      up.addColorStop(1, rgba(color, 0.55 * boost));
+      ctx.fillStyle = up;
+      ctx.fillRect(0, hitY - reach, width, reach);
+      const rim = ctx.createLinearGradient(0, hitY - 10, 0, hitY);
+      rim.addColorStop(0, rgba(color, 0));
+      rim.addColorStop(1, rgba(color, 0.52 * boost));
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, hitY - 10, width, 10);
+      const spill = ctx.createLinearGradient(0, hitY, 0, hitY + 7);
+      spill.addColorStop(0, rgba(color, 0.32 * boost));
+      spill.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = spill;
+      ctx.fillRect(0, hitY, width, 7);
+      ctx.fillStyle = rgba(color, 0.95 * boost);
+      ctx.fillRect(0, hitY - 1.5, width, 2.5);
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.82 * boost)})`;
       ctx.fillRect(0, hitY, width, 1);
     } else {
       ctx.fillStyle = rgba(PALETTE.accent, 0.22 * a);
@@ -790,11 +832,18 @@ export function createRenderer(canvas) {
     else drawRising(now);
     if (flowEnabled()) {
       for (const note of liveNotes) {
-        if (note.end != null) continue;
-        if (now - note.start < FLOW_MIN) continue;
+        const end = note.end ?? now;
+        const duration = end - note.start;
+        if (duration < FLOW_MIN) continue;
+        const sinceEnd = note.end == null ? 0 : now - note.end;
+        if (sinceEnd > FLOW_FADE_OUT) continue;
+        const fadeIn = (duration - FLOW_MIN) / FLOW_FADE_IN;
+        const fadeOut = 1 - sinceEnd / FLOW_FADE_OUT;
+        const flowAlpha = smooth01(Math.min(fadeIn, fadeOut));
+        if (flowAlpha <= 0.01) continue;
         const box = noteBox(note.midi);
         if (!box) continue;
-        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, now, box.w, 0.9);
+        drawFlowCurve(box.x + box.w / 2, noteColor(note.midi), note.start, now, box.w, flowAlpha * 0.95);
       }
     }
     particles.draw(ctx, width, height);
