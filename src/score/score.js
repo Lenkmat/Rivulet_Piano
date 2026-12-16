@@ -29,8 +29,6 @@ export function createScore() {
   let exportData = null;
   let exportBg = null;
   let exportBgCtx = null;
-  let exportSoftBg = null;
-  let exportSoftBgCtx = null;
   let exportScroll = null;
   let exportLastSongTime = 0;
 
@@ -415,22 +413,6 @@ export function createScore() {
     }
   }
 
-  function blurLayer(source, canvasWidth, stripHeight, blurRadius, maskStops, canvas, targetCtx) {
-    const sw = Math.max(16, Math.min(480, Math.round(canvasWidth / (2 * Math.max(1, blurRadius)))));
-    const sh = Math.max(8, Math.round(sw * stripHeight / canvasWidth));
-    canvas.width = sw;
-    canvas.height = sh;
-    targetCtx.clearRect(0, 0, sw, sh);
-    targetCtx.drawImage(source, 0, 0, canvasWidth, stripHeight, 0, 0, sw, sh);
-    targetCtx.globalCompositeOperation = 'destination-in';
-    const mask = targetCtx.createLinearGradient(0, 0, 0, sh);
-    for (const [pos, alpha] of maskStops) mask.addColorStop(pos, `rgba(0,0,0,${alpha})`);
-    targetCtx.fillStyle = mask;
-    targetCtx.fillRect(0, 0, sw, sh);
-    targetCtx.globalCompositeOperation = 'source-over';
-    return canvas;
-  }
-
   function exportFrame(ctx, canvasWidth, canvasHeight, songTime, options = {}) {
     if (!exportData || !ctx) return;
     const { gray, white, boxes, xs, width: bw, height: bh } = exportData;
@@ -457,21 +439,24 @@ export function createScore() {
       if (!exportBg) {
         exportBg = document.createElement('canvas');
         exportBgCtx = exportBg.getContext('2d');
-        exportSoftBg = document.createElement('canvas');
-        exportSoftBgCtx = exportSoftBg.getContext('2d');
       }
-      const strong = blurLayer(
-        ctx.canvas, canvasWidth, stripHeight, blur * 1.667,
-        [[0, 1], [0.3, 1], [0.62, 0]], exportBg, exportBgCtx
-      );
-      const soft = blurLayer(
-        ctx.canvas, canvasWidth, stripHeight, blur * 0.667,
-        [[0, 0], [0.35, 1], [0.55, 1], [1, 0]], exportSoftBg, exportSoftBgCtx
-      );
+      const sampleWidth = Math.max(16, Math.min(480, Math.round(canvasWidth / (2 * Math.max(1, blur)))));
+      const sampleHeight = Math.max(8, Math.round(sampleWidth * stripHeight / canvasWidth));
+      exportBg.width = sampleWidth;
+      exportBg.height = sampleHeight;
+      exportBgCtx.clearRect(0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.drawImage(ctx.canvas, 0, 0, canvasWidth, stripHeight, 0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.globalCompositeOperation = 'destination-in';
+      const mask = exportBgCtx.createLinearGradient(0, 0, 0, sampleHeight);
+      mask.addColorStop(0, 'rgba(0,0,0,1)');
+      mask.addColorStop(0.55, 'rgba(0,0,0,1)');
+      mask.addColorStop(1, 'rgba(0,0,0,0)');
+      exportBgCtx.fillStyle = mask;
+      exportBgCtx.fillRect(0, 0, sampleWidth, sampleHeight);
+      exportBgCtx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.globalAlpha = opacity;
-      ctx.drawImage(strong, 0, 0, canvasWidth, stripHeight);
-      ctx.drawImage(soft, 0, 0, canvasWidth, stripHeight);
+      ctx.drawImage(exportBg, 0, 0, canvasWidth, stripHeight);
       ctx.restore();
     }
 
@@ -524,8 +509,6 @@ export function createScore() {
     exportData = null;
     exportBg = null;
     exportBgCtx = null;
-    exportSoftBg = null;
-    exportSoftBgCtx = null;
     exportScroll = null;
     exportLastSongTime = 0;
   }
