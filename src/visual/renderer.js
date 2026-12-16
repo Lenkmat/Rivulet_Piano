@@ -116,7 +116,12 @@ export function createRenderer(canvas) {
   }
 
   function particleMul() {
-    return particles.multiplier(activeLevel()) * effectScale;
+    return effectScale;
+  }
+
+  function adaptiveDensity() {
+    const alive = particles.count();
+    return Math.max(0.25, Math.min(1, 240 / Math.max(1, alive)));
   }
 
   function refreshGlow(midi, velocity, retrigger) {
@@ -165,7 +170,8 @@ export function createRenderer(canvas) {
       y: hitY,
       hex: smokeColor(midi),
       vel: velocity,
-      level: particleMul(),
+      level: activeLevel(),
+      density: particleMul() * adaptiveDensity(),
       spread: key.w,
       big
     });
@@ -408,24 +414,23 @@ export function createRenderer(canvas) {
     const color = noteColor(midi);
     const v = clamp(velocity / 127, 0, 1);
     const radius = Math.min(5, w * 0.32, h * 0.24);
+    const glow = exportGlow;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-
-    ctx.globalAlpha = alpha * (0.3 + v * 0.1) * exportGlow * effectScale;
     ctx.fillStyle = color;
-    ctx.shadowColor = rgba(color, 0.72);
-    ctx.shadowBlur = (14 + v * 9) * exportGlow * (0.6 + effectScale * 0.4);
-    if (roundRect(ctx, x - 0.5, y - 0.5, w + 1, h + 1, radius + 0.5)) ctx.fill();
 
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = Math.min(1, alpha * (0.88 + v * 0.1) * (0.75 + exportGlow * 0.25));
+    ctx.globalAlpha = alpha * (0.08 + v * 0.04) * glow;
+    if (roundRect(ctx, x - 3, y - 2.5, w + 6, h + 5, radius + 2.5)) ctx.fill();
+    ctx.globalAlpha = alpha * (0.14 + v * 0.05) * glow;
+    if (roundRect(ctx, x - 1.5, y - 1.2, w + 3, h + 2.4, radius + 1.2)) ctx.fill();
+    ctx.globalAlpha = Math.min(1, alpha * (0.88 + v * 0.1) * (0.75 + glow * 0.25));
     if (roundRect(ctx, x, y, w, h, radius)) ctx.fill();
 
     if (hot) {
-      ctx.shadowColor = 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = (10 + v * 8) * exportGlow * (0.6 + effectScale * 0.4);
-      ctx.globalAlpha = Math.min(1, alpha * (0.75 + v * 0.2));
       ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = Math.min(1, alpha * 0.22);
+      if (roundRect(ctx, x - 1.5, y - 1.2, w + 3, h + 2.4, radius + 1.2)) ctx.fill();
+      ctx.globalAlpha = Math.min(1, alpha * (0.8 + v * 0.18));
       if (roundRect(ctx, x + 0.6, y + 0.6, Math.max(1, w - 1.2), Math.max(1, h - 1.2), radius)) ctx.fill();
     }
     ctx.restore();
@@ -482,16 +487,15 @@ export function createRenderer(canvas) {
   }
 
   function drawHitLine() {
+    const a = (0.3 + energy * 0.45) * Math.min(1, exportGlow);
     ctx.save();
-    ctx.globalAlpha = (0.3 + energy * 0.45) * Math.min(1, exportGlow) * (0.6 + effectScale * 0.4);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.shadowColor = rgba(PALETTE.accent, 0.85);
-    ctx.shadowBlur = (9 + energy * 16) * exportGlow * (0.6 + effectScale * 0.4);
-    ctx.beginPath();
-    ctx.moveTo(0, hitY + 0.5);
-    ctx.lineTo(width, hitY + 0.5);
-    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgba(PALETTE.accent, 0.22 * a);
+    ctx.fillRect(0, hitY - 2.5, width, 6);
+    ctx.fillStyle = rgba(PALETTE.accentSoft, 0.28 * a);
+    ctx.fillRect(0, hitY - 1, width, 2);
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a)})`;
+    ctx.fillRect(0, hitY, width, 1);
     ctx.restore();
     if (sustain) {
       ctx.fillStyle = rgba(PALETTE.accent, 0.1);
@@ -635,8 +639,8 @@ export function createRenderer(canvas) {
     if (liveNotes.length > 80) {
       liveNotes = liveNotes.filter((note) => note.end == null || now - note.end < lookAhead + 0.6);
     }
-    if (activeLevel() > 0 && layout) {
-      const rate = dt * 5 * particleMul();
+    if (activeLevel() > 0 && effectScale > 0 && layout) {
+      const rate = dt * 5 * adaptiveDensity();
       const seed = (midi, vel) => {
         if (Math.random() > rate) return;
         const key = layout.byMidi[clamp(midi, 21, 108)];
@@ -646,6 +650,8 @@ export function createRenderer(canvas) {
           y: hitY,
           hex: smokeColor(midi),
           vel,
+          level: activeLevel(),
+          density: particleMul() * adaptiveDensity(),
           spread: key.w * 0.9
         });
       };
@@ -886,7 +892,7 @@ export function createRenderer(canvas) {
       }
       if (!best) {
         const key = layout?.byMidi[clamp(midi, 21, 108)];
-        if (key) particles.miss({ x: key.x + key.w / 2, y: hitY });
+        if (key) particles.miss({ x: key.x + key.w / 2, y: hitY, level: activeLevel(), density: particleMul() });
         return false;
       }
       const kind = bestDt <= PERFECT ? 'perfect' : bestDt <= GREAT ? 'great' : 'good';
@@ -900,7 +906,8 @@ export function createRenderer(canvas) {
         y: hitY * 0.32,
         hex: PALETTE.accentSoft,
         vel: 92,
-        level: particleMul() * 0.75,
+        level: activeLevel(),
+        density: particleMul() * 0.75 * adaptiveDensity(),
         spread: 140,
         flash: true
       });
