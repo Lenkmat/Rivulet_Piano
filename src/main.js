@@ -225,6 +225,58 @@ engine.on('ended', () => {
   sync();
 });
 
+function setupDesktopShell() {
+  const api = window.rivuletDesktop;
+  if (!api?.isDesktop) return;
+  const platform = api.platform === 'darwin' ? 'mac' : (api.platform === 'win32' ? 'win' : 'linux');
+  const root = document.documentElement;
+  root.classList.add('desktop-shell', `desktop-${platform}`);
+  const topbar = $('topbar');
+  if (!topbar) return;
+  const drag = document.createElement('div');
+  drag.className = 'win-drag-strip';
+  drag.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(drag);
+  if (platform === 'mac') return;
+
+  const controls = document.createElement('div');
+  controls.className = 'win-controls';
+  controls.innerHTML = `
+    <button type="button" class="win-btn" data-win="minimize" aria-label="最小化" title="最小化">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6h7.6"/></svg>
+    </button>
+    <button type="button" class="win-btn" data-win="maximize" aria-label="最大化" title="最大化">
+      <svg class="ico-max" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.4"/></svg>
+      <svg class="ico-restore" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.1" y="3.7" width="6.2" height="6.2" rx="1.2"/><path d="M4.3 3.7V2.1h5.6v5.6H8.3"/></svg>
+    </button>
+    <button type="button" class="win-btn win-close" data-win="close" aria-label="关闭" title="关闭">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8"/></svg>
+    </button>`;
+  document.body.appendChild(controls);
+
+  const maximizeButton = controls.querySelector('[data-win="maximize"]');
+  const syncMaximized = (maximized) => {
+    controls.classList.toggle('is-maximized', !!maximized);
+    if (maximizeButton) {
+      maximizeButton.setAttribute('aria-label', maximized ? '还原' : '最大化');
+      maximizeButton.title = maximized ? '还原' : '最大化';
+    }
+  };
+  controls.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-win]');
+    if (!button) return;
+    if (button.dataset.win === 'minimize') api.minimize?.();
+    else if (button.dataset.win === 'maximize') api.toggleMaximize?.();
+    else if (button.dataset.win === 'close') api.close?.();
+  });
+  api.onMaximizeChange?.(syncMaximized);
+  topbar.addEventListener('dblclick', (event) => {
+    if (event.target.closest('button, input, select, .transport, .top-actions')) return;
+    api.toggleMaximize?.();
+  });
+}
+
+setupDesktopShell();
 populateColorSelects();
 renderColorList();
 applySettings();
