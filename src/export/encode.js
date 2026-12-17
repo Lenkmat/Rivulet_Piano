@@ -181,6 +181,26 @@ async function pickVideoEncoder({ width, height, fps, quality, canvas }) {
   return null;
 }
 
+async function pickAudioEncoder() {
+  const aac = await firstSupported('audio', [{
+    codec: 'mp4a.40.2',
+    sampleRate: 48000,
+    numberOfChannels: 2,
+    bitrate: 256000
+  }]);
+  if (aac) return { config: aac, muxCodec: 'aac', label: 'AAC' };
+  for (const bitrate of [192000, 128000]) {
+    const opus = await firstSupported('audio', [{
+      codec: 'opus',
+      sampleRate: 48000,
+      numberOfChannels: 2,
+      bitrate
+    }]);
+    if (opus) return { config: opus, muxCodec: 'opus', label: 'Opus' };
+  }
+  return null;
+}
+
 async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSlice, signal }) {
   const seconds = samples / sampleRate;
   const left = new Float32Array(samples);
@@ -261,11 +281,11 @@ function addChunk(muxer, kind, chunk, meta, fallbackDuration) {
   else muxer.addAudioChunkRaw(data, chunk.type, chunk.timestamp, duration, meta);
 }
 
-async function encodeAudio(encoder, buffer, failed, backpressure, signal) {
+async function encodeAudio(encoder, buffer, failed, backpressure, signal, chunkFrames = 2048) {
   const rate = buffer.sampleRate;
   const left = buffer.getChannelData(0);
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
-  const chunk = 2048;
+  const chunk = chunkFrames;
   const us = 1e6 / rate;
   for (let offset = 0; offset < buffer.length; offset += chunk) {
     throwIfAborted(signal);
@@ -316,16 +336,18 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
   const encodeLabel = picked.detail ? `${encoderName} · ${picked.label}（${picked.detail}）` : `${encoderName} · ${picked.label}`;
   const keyframeEvery = keyframeIntervalFrames(framesPerSecond);
   const queueLimit = quality === 'high' ? 12 : 20;
-  const audioConfig = withAudio ? await firstSupported('audio', [{
-    codec: 'mp4a.40.2',
-    sampleRate: 48000,
-    numberOfChannels: 2,
-    bitrate: 256000
-  }]) : null;
+  const pickedAudio = withAudio ? await pickAudioEncoder() : null;
   throwIfAborted(signal);
-  if (withAudio && !audioConfig) throw new Error('当前浏览器不能导出带声音的 MP4，请换用最新版 Chrome 或 Edge，或关掉导出声音');
+  if (withAudio && !pickedAudio) {
+    throw new Error('当前浏览器无法编码 MP4 音频（AAC / Opus 均不可用），请关闭导出声音后重试');
+  }
+  const audioConfig = pickedAudio?.config || null;
+  const audioCodec = pickedAudio?.muxCodec || 'aac';
+  const audioFallbackNote = audioCodec === 'opus' ? '（当前浏览器不支持 AAC，音频改用 Opus）' : '';
 
   const sampleRate = audioConfig?.sampleRate || 48000;
+  const audioChunkFrames = audioCodec === 'opus' ? 960 : 2048;
+  const audioChunkDuration = audioCodec === 'opus' ? 20000 : Math.round(1024e6 / sampleRate);
   const frameUs = Math.round(1e6 / framesPerSecond);
   const frameCount = Math.max(1, Math.round((song.duration / rate + TAIL) * framesPerSecond));
   const samples = Math.max(1, Math.round((frameCount * frameUs / 1e6) * sampleRate));
@@ -333,7 +355,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
 
   let audioBuffer = null;
   if (withAudio) {
-    onProgress?.(0.03, `正在生成声音，同时准备${encodeLabel}。可以先去别的窗口。`, '正在生成声音');
+    onProgress?.(0.03, `正在生成声音，同时准备${encodeLabel}${audioFallbackNote}。可以先去别的窗口。`, '正在生成声音');
     await yieldToUi();
     audioBuffer = await renderSongAudio(song, {
       speed: rate,
@@ -343,7 +365,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
       signal,
       onSlice: (ratio) => {
         const pct = Math.round(3 + ratio * 7);
-        onProgress?.(pct / 100, `正在生成声音，同时准备${encodeLabel}。可以先去别的窗口。`, `正在生成声音 ${pct}%`);
+        onProgress?.(pct / 100, `正在生成声音，同时准备${encodeLabel}${audioFallbackNote}。可以先去别的窗口。`, `正在生成声音 ${pct}%`);
       }
     });
   }
@@ -372,11 +394,11 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     video: { codec: 'avc', width, height, frameRate: framesPerSecond },
     fastStart: {
       expectedVideoChunks: frameCount + 256,
-      ...(withAudio ? { expectedAudioChunks: Math.ceil(samples / 1024) + 64 } : {})
+      ...(withAudio ? { expectedAudioChunks: Math.ceil(samples / audioChunkFrames) + 64 } : {})
     },
     firstTimestampBehavior: 'offset'
   };
-  if (withAudio) muxerOptions.audio = { codec: 'aac', numberOfChannels: 2, sampleRate };
+  if (withAudio) muxerOptions.audio = { codec: audioCodec, numberOfChannels: 2, sampleRate };
   const muxer = new Muxer(muxerOptions);
 
   let encoderError = null;
@@ -402,7 +424,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
   audioEncoder = withAudio ? new AudioEncoder({
     output: (chunk, meta) => {
       try {
-        addChunk(muxer, 'audio', chunk, meta, Math.round(1024e6 / sampleRate));
+        addChunk(muxer, 'audio', chunk, meta, audioChunkDuration);
       } catch (error) {
         report(error);
       }
@@ -415,7 +437,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     if (withAudio) {
       audioEncoder.configure(audioConfig);
       onProgress?.(0.1, `正在用${encodeLabel}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `10% · 0:00 / ${formatTime(song.duration)}`);
-      await encodeAudio(audioEncoder, audioBuffer, failed, audioPressure, signal);
+      await encodeAudio(audioEncoder, audioBuffer, failed, audioPressure, signal, audioChunkFrames);
       audioBuffer = null;
       await audioEncoder.flush();
       failed();
