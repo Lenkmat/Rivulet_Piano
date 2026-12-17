@@ -8,6 +8,7 @@ import {
   getExportResolution,
   getQuantizer,
   keyframeIntervalFrames,
+  legacyBitrate,
   normalizeExportResolution
 } from '../src/export/config.js';
 
@@ -70,4 +71,8 @@ test('video candidates try constant quality first and keep compatible fallback',
   assert.equal(vbrQuality.config.bitrate, estimateBitrate(1920, 1080, 60, 'high'));
   const fallback = candidates[candidates.length - 1];
   assert.equal(fallback.config.latencyMode, 'realtime');
+  assert.equal(fallback.config.bitrateMode, 'variable');
+  assert.equal(fallback.config.colorSpace, undefined);
+  assert.equal(fallback.config.bitrate, legacyBitrate(1920, 1080, 60));
+  assert.equal(legacyBitrate(1920, 1080, 60), Math.round(1920 * 1080 * 3.2 * 2));
 });

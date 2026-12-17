@@ -911,6 +911,10 @@ async function exportSongVideo() {
       renderHeight: renderSize.height
     });
     capturing = true;
+    const outputCanvas = renderer.exportCanvas();
+    const outputCtx = outputCanvas.getContext('2d', { alpha: false });
+    outputCtx.fillStyle = '#06070A';
+    outputCtx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
     if (webglAvailable) {
       compositor = createExportCompositor({
         internalWidth: renderSize.width,
