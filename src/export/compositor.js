@@ -100,9 +100,9 @@ void main() {
     float stripV = (vUv.y - (1.0 - uStripFrac)) / uStripFrac;
     float s = 1.0 - stripV;
     vec3 blurred = texture(uBlur, vec2(vUv.x, stripV)).rgb;
-    float mask = (1.0 - smoothstep(0.42, 1.0, s)) * uOpacity;
+    float mask = (1.0 - smoothstep(0.52, 1.0, s)) * uOpacity;
     color = mix(color, blurred, clamp(mask, 0.0, 1.0));
-    float tint = (1.0 - smoothstep(0.0, 1.0, s)) * 0.16 * uOpacity;
+    float tint = (1.0 - smoothstep(0.0, 1.0, s)) * 0.12 * uOpacity;
     color = mix(color, vec3(6.0, 7.0, 10.0) / 255.0, clamp(tint, 0.0, 1.0));
   }
   float noise = hash(gl_FragCoord.xy) - 0.5;

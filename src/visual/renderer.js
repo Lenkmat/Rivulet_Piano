@@ -942,6 +942,17 @@ export function createRenderer(canvas) {
     exportRenderCanvas() {
       return exportRenderCanvas || exportCanvas || canvas;
     },
+    hasLiveNoteBlocks() {
+      const now = getNow();
+      const travel = fallSpan();
+      const px = travel / lookAhead;
+      for (const note of liveNotes) {
+        if (note.end == null) return true;
+        const age = now - note.end;
+        if (age <= lookAhead && hitY - age * px > 0) return true;
+      }
+      return false;
+    },
     paintExport(songTime, dt, now) {
       stepAndDraw(dt, now, songTime, true);
     },
