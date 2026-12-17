@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" />
+  <title>关于 Rivulet Piano</title>
+  <style>
+    :root {
+      --bg: #06070a;
+      --text: #f2f5fa;
+      --muted: #8b93a1;
+      --accent: #1456f0;
+      --accent-soft: #5b8def;
+      --line: rgba(255, 255, 255, 0.1);
+      --font-serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      color: var(--text);
+      font-family: "Noto Sans SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .card {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 28px 20px;
+      text-align: center;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background:
+        radial-gradient(120% 110% at 50% 0%, rgba(20, 86, 240, 0.22) 0%, rgba(10, 12, 18, 0.97) 48%, #07080c 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      -webkit-app-region: drag;
+    }
+    .mark {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      box-shadow: 0 12px 30px rgba(20, 86, 240, 0.34);
+    }
+    h1 {
+      margin: 14px 0 0;
+      font-family: var(--font-serif);
+      font-size: 23px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+    }
+    .version {
+      margin: 6px 0 0;
+      color: var(--accent-soft);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+    .rule {
+      width: 120px;
+      height: 1px;
+      margin: 16px 0 14px;
+      background: linear-gradient(90deg, transparent, rgba(91, 141, 239, 0.9), transparent);
+    }
+    .desc {
+      margin: 0;
+      max-width: 280px;
+      color: rgba(255, 255, 255, 0.66);
+      font-size: 11px;
+      line-height: 1.75;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+      -webkit-app-region: no-drag;
+    }
+    .actions button {
+      height: 34px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .actions button:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); }
+    .actions button.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .actions button.primary:hover { background: #1d63ff; border-color: #1d63ff; }
+    .actions button:focus-visible { outline: 1px solid var(--accent-soft); outline-offset: 2px; }
+    .foot {
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="16" fill="#1456F0" />
+      <g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.92">
+        <path d="M12 21h40M12 32h40M12 43h40" />
+      </g>
+      <g fill="#ffffff">
+        <circle cx="24" cy="21" r="6.5" />
+        <circle cx="40" cy="32" r="6.5" />
+        <circle cx="21" cy="43" r="6.5" />
+      </g>
+    </svg>
+    <h1>Rivulet Piano</h1>
+    <p class="version" id="version">桌面版</p>
+    <div class="rule" aria-hidden="true"></div>
+    <p class="desc">钢琴演奏视觉效果播放器。<br />在独立窗口中演奏、录制与导出。</p>
+    <div class="actions">
+      <button type="button" class="primary" id="site">打开在线站点</button>
+      <button type="button" id="close">关闭</button>
+    </div>
+    <p class="foot">Copyright © 2026 Rivulet Piano</p>
+  </div>
+  <script>
+    (() => {
+      const api = window.rivuletDesktop || null;
+      const params = new URLSearchParams(location.search);
+      const site = params.get('site') || params.get('url') || 'https://piano.rivulet.org.cn';
+      const version = params.get('version') || api?.version || '';
+      document.getElementById('version').textContent = version ? '桌面版 v' + version : '桌面版';
+      document.getElementById('site').addEventListener('click', () => {
+        if (api?.openExternal) api.openExternal(site);
+        else window.open(site, '_blank', 'noopener');
+      });
+      const close = () => {
+        if (api?.close) api.close();
+        else window.close();
+      };
+      document.getElementById('close').addEventListener('click', close);
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') close();
+      });
+    })();
+  </script>
+</body>
+</html>
