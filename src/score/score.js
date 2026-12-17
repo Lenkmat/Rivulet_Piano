@@ -21,6 +21,7 @@ export function createScore() {
   let loaded = false;
   let bpm = 120;
   let cursorTimes = [];
+  let fermataMeasures = new Set();
   let cursorIndex = -1;
   let allNotes = [];
   let lastError = '';
@@ -135,6 +136,60 @@ export function createScore() {
     }
   }
 
+  function parseFermataMeasures(xml) {
+    const result = new Set();
+    if (typeof xml !== 'string' || !xml.includes('fermata')) return result;
+    try {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const part = doc.querySelector('part');
+      if (!part) return result;
+      const measures = Array.from(part.children).filter((element) => element.tagName === 'measure');
+      measures.forEach((measure, index) => {
+        const fermatas = measure.getElementsByTagName('fermata');
+        const namespaced = fermatas.length ? fermatas : measure.getElementsByTagNameNS('*', 'fermata');
+        if (namespaced.length > 0) result.add(index);
+      });
+    } catch {
+      /* ignore malformed XML */
+    }
+    return result;
+  }
+
+  function createTimelineClock(initialBpm) {
+    let prevQuarter = 0;
+    let seconds = 0;
+    let prevBpm = Math.max(1, initialBpm || bpm || 120);
+    let measureBpm = prevBpm;
+    let prevMeasure = null;
+    let measureStartQuarter = 0;
+    let started = false;
+    return {
+      step(quarter, currentBpm, measureIndex) {
+        const idx = Number.isFinite(measureIndex) ? measureIndex : null;
+        const stepBpm = Math.max(1, currentBpm || prevBpm);
+        if (!started) {
+          started = true;
+          prevMeasure = idx;
+          measureStartQuarter = quarter;
+          measureBpm = stepBpm;
+          prevBpm = stepBpm;
+        } else if (idx !== null && prevMeasure !== null && idx !== prevMeasure) {
+          if (fermataMeasures.has(prevMeasure)) {
+            const measureBeats = Math.max(0, quarter - measureStartQuarter);
+            seconds += (measureBeats * 60) / Math.max(1, measureBpm);
+          }
+          prevMeasure = idx;
+          measureStartQuarter = quarter;
+          measureBpm = stepBpm;
+        }
+        if (quarter >= prevQuarter) seconds += ((quarter - prevQuarter) * 60) / Math.max(1, prevBpm);
+        prevQuarter = quarter;
+        prevBpm = stepBpm;
+        return seconds;
+      }
+    };
+  }
+
   function buildCursorTimes() {
     cursorTimes = [];
     cursorIndex = -1;
@@ -143,22 +198,17 @@ export function createScore() {
     try {
       cursor.reset();
       cursor.show();
-      let prevQuarter = 0;
-      let seconds = 0;
-      let prevBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
+      const clock = createTimelineClock(cursor.Iterator?.CurrentBpm || bpm || 120);
       for (let guard = 0; guard < 20000; guard++) {
-        const stamp = cursor.Iterator?.CurrentEnrolledTimestamp || cursor.Iterator?.currentTimeStamp;
+        const iterator = cursor.Iterator;
+        const stamp = iterator?.CurrentEnrolledTimestamp || iterator?.currentTimeStamp;
         const quarter = (stamp ? stamp.RealValue : 0) * 4;
         if (!Number.isFinite(quarter) || quarter > 10000) break;
-        const currentBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
-        if (quarter >= prevQuarter) {
-          seconds += ((quarter - prevQuarter) * 60) / Math.max(1, prevBpm);
-        }
-        prevQuarter = quarter;
+        const currentBpm = iterator?.CurrentBpm || bpm || 120;
+        const seconds = clock.step(quarter, currentBpm, iterator?.CurrentMeasureIndex);
         if (seconds > 3600) break;
         cursorTimes.push(seconds);
-        if (cursor.Iterator?.EndReached) break;
-        prevBpm = currentBpm;
+        if (iterator?.EndReached) break;
         cursor.next();
       }
       cursor.reset();
@@ -171,6 +221,7 @@ export function createScore() {
   async function loadXml(xml, nextBpm = 120) {
     if (!osmd) return false;
     try {
+      fermataMeasures = parseFermataMeasures(typeof xml === 'string' ? xml : '');
       const sanitized = typeof xml === 'string'
         ? xml.replace(/<staff-distance>[^<]*<\/staff-distance>/g, '')
         : xml;
@@ -350,17 +401,14 @@ export function createScore() {
       const cursor = osmd.cursor;
       cursor.reset();
       cursor.show();
-      let prevQuarter = 0;
-      let seconds = 0;
-      let prevBpm = cursor.Iterator?.CurrentBpm || bpm || 120;
+      const clock = createTimelineClock(cursor.Iterator?.CurrentBpm || bpm || 120);
       for (let guard = 0; guard < 20000; guard++) {
         const it = cursor.Iterator;
         const stamp = it?.CurrentEnrolledTimestamp || it?.currentTimeStamp;
         const quarter = (stamp ? stamp.RealValue : 0) * 4;
         if (!Number.isFinite(quarter) || quarter > 10000) break;
         const currentBpm = it?.CurrentBpm || bpm || 120;
-        if (quarter >= prevQuarter) seconds += ((quarter - prevQuarter) * 60) / Math.max(1, prevBpm);
-        prevQuarter = quarter;
+        const seconds = clock.step(quarter, currentBpm, it?.CurrentMeasureIndex);
         if (seconds > 3600) break;
         times.push(seconds);
         const gnotes = cursor.GNotesUnderCursor?.() || [];
@@ -377,7 +425,6 @@ export function createScore() {
         xs.push(Math.max(0, cursorX));
         boxes.push(stepBoxes);
         if (it?.EndReached) break;
-        prevBpm = currentBpm;
         cursor.next();
       }
       const targetStripHeight = Math.max(40, Math.round(options.targetStripHeight || 378));
@@ -468,7 +515,8 @@ export function createScore() {
         exportBg = document.createElement('canvas');
         exportBgCtx = exportBg.getContext('2d');
       }
-      const sampleWidth = Math.max(16, Math.min(480, Math.round(canvasWidth / (2 * Math.max(1, blur)))));
+      const effectiveBlur = Math.max(1, blur * 1.5);
+      const sampleWidth = Math.max(16, Math.min(480, Math.round(canvasWidth / (2 * effectiveBlur))));
       const sampleHeight = Math.max(8, Math.round(sampleWidth * stripHeight / canvasWidth));
       exportBg.width = sampleWidth;
       exportBg.height = sampleHeight;
@@ -585,6 +633,7 @@ export function createScore() {
     lastError = '';
     scrollTarget = null;
     cursorTimes = [];
+    fermataMeasures = new Set();
     cursorIndex = -1;
     allNotes = [];
     exportData = null;
