@@ -296,11 +296,21 @@ export function createScore() {
     }
   }
 
-  async function rasterizeSvg(svgElement, width, height, scale = 1) {
-    const outW = Math.max(1, Math.round(width * scale));
-    const outH = Math.max(1, Math.round(height * scale));
+  async function rasterizeSvgTile(svgElement, width, height, x0, x1, px0, px1, pxHeight) {
     const clone = svgElement.cloneNode(true);
-    if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    let vb = null;
+    const baseViewBox = svgElement.getAttribute('viewBox');
+    if (baseViewBox) {
+      const parts = baseViewBox.trim().split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) vb = parts;
+    }
+    if (!vb) vb = [0, 0, width, height];
+    const vx = vb[0] + (x0 / Math.max(1, width)) * vb[2];
+    const vw = ((x1 - x0) / Math.max(1, width)) * vb[2];
+    const outW = Math.max(1, px1 - px0);
+    const outH = Math.max(1, pxHeight);
+    clone.setAttribute('viewBox', `${vx} ${vb[1]} ${vw} ${vb[3]}`);
+    clone.setAttribute('preserveAspectRatio', 'none');
     clone.setAttribute('width', String(outW));
     clone.setAttribute('height', String(outH));
     if (clone.style) {
@@ -372,11 +382,26 @@ export function createScore() {
       }
       const targetStripHeight = Math.max(40, Math.round(options.targetStripHeight || 378));
       const needed = Math.max(0.2, (targetStripHeight - 8) / height);
-      const maxByDim = Math.min(30000 / Math.max(1, width), 30000 / Math.max(1, height));
-      const maxByArea = Math.sqrt(16_000_000 / Math.max(1, width * height));
-      const raster = Math.max(0.2, Math.min(2, needed * 1.1, maxByDim, maxByArea));
+      const TILE_LIMIT = 8192;
+      const LAYER_PIXEL_BUDGET = 16_000_000;
+      const maxByHeight = TILE_LIMIT / Math.max(1, height);
+      const maxByArea = Math.sqrt(LAYER_PIXEL_BUDGET / Math.max(1, width * height));
+      const raster = Math.max(0.2, Math.min(needed * 1.1, maxByHeight, maxByArea, 3.5));
+      const fullW = Math.max(1, Math.round(width * raster));
+      const fullH = Math.max(1, Math.round(height * raster));
+      const tileCssWidth = Math.max(128, Math.floor(TILE_LIMIT / Math.max(0.2, raster)));
+      const ranges = [];
+      for (let x0 = 0; x0 < width; x0 += tileCssWidth) {
+        const x1 = Math.min(width, x0 + tileCssWidth);
+        const px0 = Math.round((x0 / width) * fullW);
+        const px1 = Math.round((x1 / width) * fullW);
+        if (px1 > px0) ranges.push({ x0, x1, px0, px1 });
+      }
       paintAllNotes();
-      const gray = await rasterizeSvg(svg, width, height, raster);
+      const grayTiles = [];
+      for (const range of ranges) {
+        grayTiles.push(await rasterizeSvgTile(svg, width, height, range.x0, range.x1, range.px0, range.px1, fullH));
+      }
       for (const note of allNotes) {
         try {
           note.setColor(NOTE_ACTIVE, COLOR_OPTIONS);
@@ -385,7 +410,10 @@ export function createScore() {
           /* ignore */
         }
       }
-      const white = await rasterizeSvg(svg, width, height, raster);
+      const whiteTiles = [];
+      for (const range of ranges) {
+        whiteTiles.push(await rasterizeSvgTile(svg, width, height, range.x0, range.x1, range.px0, range.px1, fullH));
+      }
       paintAllNotes();
       cursor.reset();
       cursor.update();
@@ -393,15 +421,14 @@ export function createScore() {
       scrollReady = false;
       scrollTarget = null;
       cursorTimes = times;
-      const sx = gray.width / Math.max(1, width);
-      const sy = gray.height / Math.max(1, height);
+      const sx = fullW / Math.max(1, width);
+      const sy = fullH / Math.max(1, height);
       exportData = {
-        gray,
-        white,
+        tiles: ranges.map((range, index) => ({ x: range.px0, gray: grayTiles[index], white: whiteTiles[index] })),
         boxes: boxes.map((step) => step.map((box) => ({ x: box.x * sx, y: box.y * sy, w: box.w * sx, h: box.h * sy }))),
         xs: xs.map((x) => x * sx),
-        width: gray.width,
-        height: gray.height
+        width: fullW,
+        height: fullH
       };
       exportScroll = null;
       exportLastSongTime = 0;
@@ -415,11 +442,12 @@ export function createScore() {
 
   function exportFrame(ctx, canvasWidth, canvasHeight, songTime, options = {}) {
     if (!exportData || !ctx) return;
-    const { gray, white, boxes, xs, width: bw, height: bh } = exportData;
+    const { tiles, boxes, xs, width: bw, height: bh } = exportData;
     const ratio = Math.max(0.1, Math.min(0.5, options.height ?? 0.35));
     const stripHeight = Math.max(1, Math.round(canvasHeight * ratio));
     const blur = Math.max(0, Math.min(16, options.blur ?? 6));
     const opacity = Math.max(0, Math.min(1, options.opacity ?? 1));
+    const skipBackdrop = options.skipBackdrop === true;
     const times = cursorTimes;
     let idx = 0;
     if (times.length) {
@@ -435,7 +463,7 @@ export function createScore() {
         }
       }
     }
-    if (blur > 0 && opacity > 0) {
+    if (!skipBackdrop && blur > 0 && opacity > 0) {
       if (!exportBg) {
         exportBg = document.createElement('canvas');
         exportBgCtx = exportBg.getContext('2d');
@@ -483,24 +511,47 @@ export function createScore() {
     ctx.beginPath();
     ctx.rect(0, 0, canvasWidth, stripHeight);
     ctx.clip();
-    const shade = ctx.createLinearGradient(0, 0, 0, stripHeight);
-    const tint = opacity;
-    shade.addColorStop(0, `rgba(6,7,10,${0.16 * tint})`);
-    shade.addColorStop(0.45, `rgba(6,7,10,${0.06 * tint})`);
-    shade.addColorStop(1, 'rgba(6,7,10,0)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, canvasWidth, stripHeight);
-    ctx.drawImage(gray, sourceX, 0, sourceWidth, bh, 0, 4, sourceWidth * scale, drawHeight);
+    if (!skipBackdrop) {
+      const shade = ctx.createLinearGradient(0, 0, 0, stripHeight);
+      const tint = opacity;
+      shade.addColorStop(0, `rgba(6,7,10,${0.16 * tint})`);
+      shade.addColorStop(0.45, `rgba(6,7,10,${0.06 * tint})`);
+      shade.addColorStop(1, 'rgba(6,7,10,0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, canvasWidth, stripHeight);
+    }
+    const visibleLeft = sourceX;
+    const visibleRight = sourceX + sourceWidth;
+    for (const tile of tiles) {
+      const tileWidth = tile.gray.width;
+      const left = Math.max(visibleLeft, tile.x);
+      const right = Math.min(visibleRight, tile.x + tileWidth);
+      if (right <= left) continue;
+      const sx = left - tile.x;
+      const sw = right - left;
+      ctx.drawImage(tile.gray, sx, 0, sw, bh, left * scale - scroll, 4, sw * scale, drawHeight);
+    }
     for (const box of boxes[idx] || []) {
-      const bx = Math.max(0, Math.min(bw, box.x));
-      const by = Math.max(0, Math.min(bh, box.y));
-      const boxWidth = Math.max(0, Math.min(bw - bx, box.w));
-      const boxHeight = Math.max(0, Math.min(bh - by, box.h));
-      if (boxWidth <= 0 || boxHeight <= 0) continue;
-      const dx = bx * scale - scroll;
-      const dy = 4 + by * scale;
-      if (dx > canvasWidth || dx + boxWidth * scale < 0) continue;
-      ctx.drawImage(white, bx, by, boxWidth, boxHeight, dx, dy, boxWidth * scale, boxHeight * scale);
+      const bx0 = Math.max(0, Math.min(bw, box.x));
+      const bx1 = Math.max(0, Math.min(bw, box.x + box.w));
+      const by0 = Math.max(0, Math.min(bh, box.y));
+      const by1 = Math.max(0, Math.min(bh, box.y + box.h));
+      if (bx1 <= bx0 || by1 <= by0) continue;
+      if (bx0 * scale - scroll > canvasWidth || bx1 * scale - scroll < 0) continue;
+      const sh = by1 - by0;
+      for (const tile of tiles) {
+        const tileWidth = tile.white.width;
+        const left = Math.max(bx0, tile.x);
+        const right = Math.min(bx1, tile.x + tileWidth);
+        if (right <= left) continue;
+        const sx = left - tile.x;
+        const sw = right - left;
+        ctx.drawImage(
+          tile.white, sx, by0, sw, sh,
+          left * scale - scroll, 4 + by0 * scale,
+          sw * scale, sh * scale
+        );
+      }
     }
     ctx.restore();
   }

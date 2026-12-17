@@ -2,6 +2,8 @@ import { createEngine } from './audio/engine.js';
 import { createDemoSong } from './demo/song.js';
 import { deleteExportFile, readFinishedExport } from './export/disk.js';
 import { encodeSongVideo } from './export/encode.js';
+import { getExportQuality, getExportRenderSize, getExportResolution, normalizeExportResolution } from './export/config.js';
+import { createExportCompositor, isWebgl2Available } from './export/compositor.js';
 import { createVideoCapture } from './export/video.js';
 import { bindComputerKeyboard } from './input/keyboard.js';
 import { openMidi } from './input/midi.js';
@@ -31,6 +33,8 @@ const defaults = {
   labels: true,
   grid: true,
   exportFps: 60,
+  exportResolution: '1080p',
+  exportQuality: 'high',
   exportAudio: true,
   score: false,
   scoreMode: 'manual',
@@ -103,6 +107,9 @@ const els = {
   chkExportProgress: $('chk-export-progress'),
   exportGlowLineColor: $('export-glow-line-color'),
   exportGlowLineColorLabel: $('export-glow-line-color-label'),
+  exportResolution: $('export-resolution'),
+  exportQuality: $('export-quality'),
+  exportHint: $('export-hint'),
   exportMask: $('export-mask'),
   exportSetup: $('export-setup'),
   exportRunning: $('export-running'),
@@ -452,6 +459,8 @@ function applySettings() {
   els.labels.checked = settings.labels;
   els.grid.checked = settings.grid;
   els.exportFps.value = String(settings.exportFps);
+  els.exportResolution.value = normalizeExportResolution(settings.exportResolution);
+  els.exportQuality.value = settings.exportQuality === 'standard' ? 'standard' : 'high';
   els.exportAudio.checked = settings.exportAudio;
   els.chkScore.checked = settings.score;
   els.scoreMode.value = settings.scoreMode;
@@ -467,6 +476,7 @@ function applySettings() {
   els.exportScoreBlurLabel.textContent = String(settings.exportScoreBlur);
   els.exportScoreOpacity.value = String(settings.exportScoreOpacity);
   els.exportScoreOpacityLabel.textContent = `${settings.exportScoreOpacity}%`;
+  updateExportSummary();
   for (const button of els.modes) button.classList.toggle('active', button.dataset.mode === settings.mode);
 }
 
@@ -725,11 +735,31 @@ function drawExportProgress(ctx, width, height, songTime, duration) {
   ctx.restore();
 }
 
+function updateExportSummary() {
+  const resolution = getExportResolution(settings.exportResolution);
+  const quality = getExportQuality(settings.exportQuality === 'standard' ? 'standard' : 'high');
+  const song = engine.getSong();
+  if (els.exportSub && !els.exportSub.hidden) {
+    els.exportSub.textContent = `${resolution.label} MP4 · ${quality.label}${song ? ` · ${formatTime(song.duration)}` : ''}`;
+  }
+  if (!els.exportHint) return;
+  const webgl = isWebgl2Available();
+  if (!webgl) {
+    els.exportHint.hidden = false;
+    els.exportHint.textContent = '当前环境无法使用 WebGL2 硬件合成：谱表背景将使用兼容模式（单层近似模糊）。请开启浏览器硬件加速，或换用支持 WebGL2 的 Chrome / Edge 以启用完整效果。';
+  } else if (quality.label === '高画质') {
+    els.exportHint.hidden = false;
+    els.exportHint.textContent = '高画质：内部最高 4K 渲染后超采样降采样，并启用画质优先编码。导出会更慢、文件更大。';
+  } else {
+    els.exportHint.hidden = true;
+    els.exportHint.textContent = '';
+  }
+}
+
 function showExportSetup() {
   $('export-title').textContent = '导出整曲视频';
   els.exportSub.hidden = false;
-  const song = engine.getSong();
-  els.exportSub.textContent = `1080p MP4${song ? ` · ${formatTime(song.duration)}` : ''} · 可直接调整导出参数`;
+  updateExportSummary();
   els.exportSetup.hidden = false;
   els.exportRunning.hidden = true;
   $('export-actions').hidden = true;
@@ -743,6 +773,7 @@ function showExportRunning() {
   els.exportSetup.hidden = true;
   els.exportRunning.hidden = false;
   els.exportSub.hidden = true;
+  if (els.exportHint) els.exportHint.hidden = true;
   $('export-actions').hidden = true;
   els.exportRunningActions.hidden = false;
   els.btnExportAbort.hidden = false;
@@ -801,11 +832,16 @@ async function exportSongVideo() {
   let suspended = false;
   let capturing = false;
   let aborted = false;
+  let compositor = null;
   const releaseHold = engine.holdExport();
   const filename = `Rivulet-Piano-${safeName(song.title)}.mp4`;
   navigator.storage?.persist?.();
   const controller = new AbortController();
   exportAbort = controller;
+  const resolution = getExportResolution(settings.exportResolution);
+  const quality = settings.exportQuality === 'standard' ? 'standard' : 'high';
+  const webglAvailable = isWebgl2Available();
+  const renderSize = getExportRenderSize(resolution.width, resolution.height, quality === 'high' && webglAvailable ? quality : 'standard');
   try {
     engine.pause();
     engine.setLoop(false);
@@ -816,8 +852,21 @@ async function exportSongVideo() {
     sync();
     renderer.suspend();
     suspended = true;
-    renderer.beginExport();
+    renderer.beginExport({
+      width: resolution.width,
+      height: resolution.height,
+      renderWidth: renderSize.width,
+      renderHeight: renderSize.height
+    });
     capturing = true;
+    if (webglAvailable) {
+      compositor = createExportCompositor({
+        internalWidth: renderSize.width,
+        internalHeight: renderSize.height,
+        outputWidth: resolution.width,
+        outputHeight: resolution.height
+      });
+    }
     renderer.setExportEffects({
       particle: settings.exportParticle === 'current' ? settings.particle : Number(settings.exportParticle),
       glow: settings.exportGlow / 100,
@@ -834,9 +883,8 @@ async function exportSongVideo() {
         if (instance.isLoaded()) {
           const wasHidden = els.scoreStrip.hidden;
           els.scoreStrip.hidden = false;
-          const exportCanvas = renderer.exportCanvas();
           exportScoreReady = await instance.prepareExport({
-            targetStripHeight: Math.max(40, Math.round(exportCanvas.height * settings.exportScoreHeight / 100))
+            targetStripHeight: Math.max(40, Math.round(resolution.height * settings.exportScoreHeight / 100))
           });
           if (!exportScoreReady) els.scoreStrip.hidden = wasHidden;
         } else {
@@ -854,16 +902,31 @@ async function exportSongVideo() {
       fps: settings.exportFps,
       audio: settings.exportAudio,
       filename,
+      quality,
       signal: controller.signal,
       paint: (songTime, dt, now) => {
         renderer.paintExport(songTime, dt, now);
         const exportCanvas = renderer.exportCanvas();
-        const ctx = exportCanvas.getContext('2d');
+        const scene = renderer.exportRenderCanvas();
+        const ctx = exportCanvas.getContext('2d', { alpha: false });
+        if (compositor) {
+          compositor.composite(scene, exportScoreReady ? {
+            height: settings.exportScoreHeight / 100,
+            blur: settings.exportScoreBlur,
+            opacity: settings.exportScoreOpacity / 100
+          } : null);
+          ctx.drawImage(compositor.canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+        } else if (scene !== exportCanvas) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(scene, 0, 0, exportCanvas.width, exportCanvas.height);
+        }
         if (exportScoreReady && score) {
           score.exportFrame(ctx, exportCanvas.width, exportCanvas.height, songTime, {
             height: settings.exportScoreHeight / 100,
             blur: settings.exportScoreBlur,
-            opacity: settings.exportScoreOpacity / 100
+            opacity: settings.exportScoreOpacity / 100,
+            skipBackdrop: !!compositor
           });
         }
         drawExportProgress(ctx, exportCanvas.width, exportCanvas.height, songTime, song.duration);
@@ -884,6 +947,10 @@ async function exportSongVideo() {
     }
   } finally {
     exportAbort = null;
+    if (compositor) {
+      compositor.dispose();
+      compositor = null;
+    }
     if (score) score.endExport();
     renderer.setExportEffects({});
     releaseHold();
@@ -1321,6 +1388,16 @@ function bindControls() {
   els.exportFps.onchange = () => {
     settings.exportFps = Number(els.exportFps.value) === 30 ? 30 : 60;
     saveSettings();
+  };
+  els.exportResolution.onchange = () => {
+    settings.exportResolution = normalizeExportResolution(els.exportResolution.value);
+    saveSettings();
+    updateExportSummary();
+  };
+  els.exportQuality.onchange = () => {
+    settings.exportQuality = els.exportQuality.value === 'standard' ? 'standard' : 'high';
+    saveSettings();
+    updateExportSummary();
   };
   els.exportAudio.onchange = () => {
     settings.exportAudio = els.exportAudio.checked;

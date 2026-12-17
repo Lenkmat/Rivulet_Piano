@@ -358,6 +358,23 @@
       <div id="export-setup">
         <div class="export-grid">
           <div class="export-field">
+            <label class="lbl" for="export-resolution">导出分辨率</label>
+            <select id="export-resolution" hidden>
+              <option value="1080p" selected>1080p</option>
+              <option value="1440p">1440p</option>
+              <option value="4k">4K（高性能设备）</option>
+            </select>
+            <div class="cs" data-for="export-resolution"></div>
+          </div>
+          <div class="export-field">
+            <label class="lbl" for="export-quality">导出画质</label>
+            <select id="export-quality" hidden>
+              <option value="high" selected>高画质（推荐）</option>
+              <option value="standard">标准（快速）</option>
+            </select>
+            <div class="cs" data-for="export-quality"></div>
+          </div>
+          <div class="export-field">
             <label class="lbl" for="export-fps">导出帧数</label>
             <select id="export-fps" hidden>
               <option value="60">60 帧</option>
@@ -418,6 +435,7 @@
             </div>
           </div>
         </div>
+        <p id="export-hint" class="hint export-hint" hidden></p>
         <div class="export-actions">
           <button id="btn-export-close" type="button">取消</button>
           <button id="btn-export-start" type="button" class="primary">开始导出</button>
