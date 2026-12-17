@@ -2,6 +2,7 @@ import { createEngine } from './audio/engine.js';
 import { createDemoSong } from './demo/song.js';
 import { deleteExportFile, readFinishedExport } from './export/disk.js';
 import { encodeSongVideo } from './export/encode.js';
+import { deleteStoredFile, getStoredFile, putStoredFile } from './fileStore.js';
 import { getExportQuality, getExportRenderSize, getExportResolution, normalizeExportResolution } from './export/config.js';
 import { createExportCompositor, isWebgl2Available } from './export/compositor.js';
 import { createVideoCapture } from './export/video.js';
@@ -184,6 +185,8 @@ let liveTouched = false;
 let autoMuted = false;
 let lastBuffer = null;
 let lastName = '';
+let backgroundLoaded = false;
+let freeWelcomeHidden = false;
 let lastTake = null;
 let seeking = false;
 let videoMode = null;
@@ -199,6 +202,14 @@ renderer.setPlayingGetter(() => engine.isPlaying());
 renderer.setTimeGetter(() => engine.getSongTime());
 renderer.setNowGetter(() => engine.now());
 renderer.onFrame((dt) => {
+  if (freeWelcomeHidden && !engine.getSong() && !renderer.hasLiveNoteBlocks()) {
+    freeWelcomeHidden = false;
+    const welcome = $('welcome');
+    if (welcome) {
+      welcome.hidden = false;
+      welcome.inert = document.body.classList.contains('settings-open');
+    }
+  }
   if (score) score.update(engine.getSongTime(), dt);
   frameAcc += dt;
   if (frameAcc < 0.1) return;
@@ -216,6 +227,14 @@ engine.on('seek', (time) => {
 engine.on('state', () => sync());
 engine.on('noteon', ({ midi, velocity }) => {
   renderer.liveDown(midi, velocity);
+  if (!engine.getSong() && settings.mode === 'free') {
+    const welcome = $('welcome');
+    if (welcome && !welcome.hidden) {
+      freeWelcomeHidden = true;
+      welcome.hidden = true;
+      welcome.inert = true;
+    }
+  }
   if (settings.mode === 'rhythm') renderer.tryHit(midi, engine.getSongTime());
 });
 engine.on('noteoff', ({ midi }) => renderer.liveUp(midi));
@@ -314,7 +333,12 @@ if (params.has('demo')) {
 
 function loadSettings() {
   try {
-    return JSON.parse(localStorage.getItem(STORE) || '{}');
+    const stored = JSON.parse(localStorage.getItem(STORE) || '{}');
+    if (stored && typeof stored === 'object' && !stored.blurOpacityMigrated) {
+      if (stored.exportScoreOpacity === 70) stored.exportScoreOpacity = 100;
+      stored.blurOpacityMigrated = true;
+    }
+    return stored;
   } catch {
     return {};
   }
@@ -562,7 +586,8 @@ function sync() {
   els.exportVideo.textContent = '导出整曲视频';
   els.exportVideo.disabled = videoMode != null || exporting;
   els.songClear.disabled = !song || exporting;
-  $('welcome').hidden = !!song;
+  if (song) freeWelcomeHidden = false;
+  $('welcome').hidden = !!song || freeWelcomeHidden;
   els.scoreStrip.hidden = !settings.score || !song;
   if (settings.score && song) {
     if (settings.scoreMode === 'auto' && !(score && score.isLoaded())) generateAutoScore();
@@ -630,6 +655,8 @@ function loadSong(song, filename) {
 
 function loadDemo() {
   lastBuffer = null;
+  lastName = '';
+  deleteStoredFile('midi');
   loadSong(createDemoSong(), '星澜');
   toast('已载入《星澜》');
 }
@@ -642,6 +669,7 @@ function clearSong() {
   if (exportPhase) return;
   lastBuffer = null;
   lastName = '';
+  deleteStoredFile('midi');
   if (score && settings.scoreMode === 'auto') score.clear();
   autoScoreBusy = false;
   refreshScorePanel();
@@ -651,28 +679,81 @@ function clearSong() {
   else sync();
 }
 
-async function importMidi(file) {
+async function importMidi(file, options = {}) {
+  const { silent = false, persist = true } = options;
   if (!file) return;
-  if (file.size > 15 * 1024 * 1024) return toast('MIDI 文件过大');
+  if (file.size > 15 * 1024 * 1024) {
+    if (!silent) toast('MIDI 文件过大');
+    return;
+  }
   try {
-    lastBuffer = await readBuffer(file);
-    lastName = file.name;
-    loadSong(parseMidi(lastBuffer, { includeDrums: settings.drums }), file.name);
-    toast(`已导入 ${file.name}`);
+    const buffer = await readBuffer(file);
+    const song = parseMidi(buffer, { includeDrums: settings.drums });
+    const filename = file.name || '未命名曲目.mid';
+    lastBuffer = buffer;
+    lastName = filename;
+    loadSong(song, filename);
+    if (persist) putStoredFile('midi', file);
+    if (!silent) toast(`已导入 ${filename}`);
   } catch (error) {
-    toast(error.message || '无法解析 MIDI 文件');
+    if (silent) deleteStoredFile('midi');
+    else toast(error.message || '无法解析 MIDI 文件');
   }
 }
 
-async function importImage(file) {
+async function importImage(file, options = {}) {
+  const { silent = false, persist = true } = options;
   if (!file) return;
-  if (file.size > 30 * 1024 * 1024) return toast('图片过大');
+  if (file.size > 30 * 1024 * 1024) {
+    if (!silent) toast('图片过大');
+    return;
+  }
   try {
     const bitmap = await createImageBitmap(file);
     renderer.setBackground(bitmap);
-    toast('背景已更新');
+    backgroundLoaded = true;
+    if (persist) putStoredFile('background', file);
+    if (!silent) toast('背景已更新');
   } catch {
-    toast('无法读取这张图片');
+    if (silent) deleteStoredFile('background');
+    else toast('无法读取这张图片');
+  }
+}
+
+async function restoreStoredScore(file) {
+  try {
+    const ok = await (await ensureScore()).fromFile(file);
+    if (ok) {
+      els.scoreEmpty.hidden = true;
+      refreshScorePanel();
+      els.scoreStatus.textContent = `已恢复谱面 ${file.name}`;
+    } else {
+      deleteStoredFile('score');
+    }
+    sync();
+  } catch {
+    deleteStoredFile('score');
+  }
+}
+
+let filesRestored = false;
+
+async function restoreStoredFiles() {
+  if (filesRestored) return;
+  filesRestored = true;
+  try {
+    const [midiFile, scoreFile, bgFile] = await Promise.all([
+      getStoredFile('midi'),
+      getStoredFile('score'),
+      getStoredFile('background')
+    ]);
+    if (bgFile && !backgroundLoaded) await importImage(bgFile, { silent: true, persist: false });
+    if (midiFile && !engine.getSong()) await importMidi(midiFile, { silent: true, persist: false });
+    if (scoreFile && settings.scoreMode === 'manual' && !(score && score.isLoaded())) {
+      await restoreStoredScore(scoreFile);
+    }
+  } catch {
+    /* ignore storage errors */
   }
 }
 
@@ -1350,7 +1431,11 @@ function bindControls() {
     importImage(event.target.files?.[0]);
     event.target.value = '';
   };
-  $('btn-bg-clear').onclick = () => renderer.clearBackground();
+  $('btn-bg-clear').onclick = () => {
+    renderer.clearBackground();
+    backgroundLoaded = false;
+    deleteStoredFile('background');
+  };
   els.dark.oninput = () => {
     settings.darkness = Number(els.dark.value);
     renderer.setDarkness(settings.darkness / 100);
@@ -1503,6 +1588,7 @@ function bindControls() {
   els.scoreMode.onchange = () => {
     settings.scoreMode = els.scoreMode.value;
     if (score) score.clear();
+    deleteStoredFile('score');
     autoScoreBusy = false;
     els.scoreEmpty.hidden = false;
     saveSettings();
@@ -1534,6 +1620,7 @@ function bindControls() {
         els.chkScore.checked = true;
       }
       saveSettings();
+      putStoredFile('score', file);
     }
     refreshScorePanel();
     els.scoreStatus.textContent = ok ? `已载入 ${file.name}` : '谱面读取失败，请使用 MusicXML / MXL';
@@ -1541,6 +1628,7 @@ function bindControls() {
   };
   els.scoreClear.onclick = () => {
     if (score) score.clear();
+    deleteStoredFile('score');
     autoScoreBusy = false;
     els.scoreEmpty.hidden = false;
     refreshScorePanel();
@@ -1609,6 +1697,7 @@ document.fonts?.load('800 64px Oxanium');
 document.fonts?.load('700 28px "Noto Sans SC"');
 sync();
 restoreExport();
+restoreStoredFiles();
 
 async function restoreExport() {
   const dismissed = Number(sessionStorage.getItem('rivulet-piano-export-dismissed') || 0);
