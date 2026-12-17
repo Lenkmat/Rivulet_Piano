@@ -776,6 +776,7 @@ body.chrome-hidden #btn-open { display: block; }
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
 }
 .export-sub { margin: 0 0 16px !important; }
+.export-hint { margin: 10px 0 0 !important; line-height: 1.55; }
 #export-setup[hidden], #export-running[hidden] { display: none; }
 .export-grid {
   display: grid;

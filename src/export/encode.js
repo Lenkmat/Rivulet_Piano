@@ -2,6 +2,7 @@ import { Muxer, StreamTarget } from 'mp4-muxer';
 import { createSynth } from '../audio/synth.js';
 import { formatTime } from '../util.js';
 import { createExportDisk } from './disk.js';
+import { buildVideoCandidates, keyframeIntervalFrames } from './config.js';
 
 const TAIL = 1.2;
 
@@ -84,29 +85,77 @@ async function firstSupported(kind, candidates) {
   return null;
 }
 
-function videoCodecs(fps) {
-  if (fps >= 60) return ['avc1.640032', 'avc1.64002a', 'avc1.4d0032', 'avc1.4d002a', 'avc1.420032', 'avc1.42002a'];
-  return ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.64001f', 'avc1.4d001f', 'avc1.42001f'];
+function colorSpaceVariants(candidate) {
+  const variants = [candidate];
+  if (candidate.config.colorSpace) {
+    const config = { ...candidate.config };
+    delete config.colorSpace;
+    variants.push({ ...candidate, config });
+  }
+  return variants;
 }
 
-function videoBitrate(width, height, fps) {
-  const scale = fps / 30;
-  const estimate = width * height * 3.2 * scale;
-  return Math.round(Math.min(8_000_000 * scale, Math.max(4_000_000 * scale, estimate)));
+async function probeVideoCandidate(candidate, canvas, frameUs) {
+  let supported = null;
+  try {
+    const support = await VideoEncoder.isConfigSupported(candidate.config);
+    if (!support?.supported) return null;
+    supported = { ...(support.config || candidate.config), avc: { format: 'avc' } };
+  } catch {
+    return null;
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let gotChunk = false;
+    let encoder = null;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (encoder && encoder.state !== 'closed') encoder.close();
+      } catch {
+        /* ignore */
+      }
+      resolve(ok ? { ...candidate, config: supported } : null);
+    };
+    const timer = setTimeout(() => finish(false), 6000);
+    try {
+      encoder = new VideoEncoder({
+        output: () => {
+          gotChunk = true;
+        },
+        error: () => finish(false)
+      });
+      encoder.configure(supported);
+      for (let index = 0; index < 2; index++) {
+        const frame = new VideoFrame(canvas, {
+          timestamp: index * frameUs,
+          duration: frameUs,
+          alpha: 'discard'
+        });
+        const options = { keyFrame: index === 0 };
+        if (candidate.quantizer != null) options.avc = { quantizer: candidate.quantizer };
+        encoder.encode(frame, options);
+        frame.close();
+      }
+      encoder.flush().then(() => finish(gotChunk), () => finish(false));
+    } catch {
+      finish(false);
+    }
+  });
 }
 
-function videoCandidates(width, height, bitrate, fps, hardwareAcceleration) {
-  return videoCodecs(fps).map((codec) => ({
-    codec,
-    width,
-    height,
-    bitrate,
-    framerate: fps,
-    avc: { format: 'avc' },
-    hardwareAcceleration,
-    latencyMode: 'realtime',
-    bitrateMode: 'variable'
-  }));
+async function pickVideoEncoder({ width, height, fps, quality, canvas }) {
+  const candidates = buildVideoCandidates({ width, height, fps, quality });
+  const frameUs = Math.round(1e6 / fps);
+  for (const candidate of candidates) {
+    for (const variant of colorSpaceVariants(candidate)) {
+      const picked = await probeVideoCandidate(variant, canvas, frameUs);
+      if (picked) return picked;
+    }
+  }
+  return null;
 }
 
 async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSlice, signal }) {
@@ -219,7 +268,7 @@ async function encodeAudio(encoder, buffer, failed, backpressure, signal) {
   }
 }
 
-export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio = true, filename, paint, onProgress, signal }) {
+export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio = true, filename, paint, onProgress, signal, quality = 'high' }) {
   throwIfAborted(signal);
   const framesPerSecond = Number(fps) === 30 ? 30 : 60;
   const withAudio = audio !== false;
@@ -231,22 +280,25 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
   const height = canvas.height - (canvas.height % 2);
   if (width < 2 || height < 2) throw new Error('画面尺寸太小，无法导出');
 
-  const bitrate = videoBitrate(width, height, framesPerSecond);
   throwIfAborted(signal);
-  const hardwareConfig = await firstSupported('video', videoCandidates(width, height, bitrate, framesPerSecond, 'prefer-hardware'));
-  const videoConfig = hardwareConfig || await firstSupported('video', videoCandidates(width, height, bitrate, framesPerSecond, 'no-preference'));
-  const encoderName = hardwareConfig ? '显卡编码' : '处理器编码';
-  const audioConfig = withAudio ? await firstSupported('audio', [{
-    codec: 'mp4a.40.2',
-    sampleRate: 48000,
-    numberOfChannels: 2,
-    bitrate: 160000
-  }]) : null;
-  if (!videoConfig) {
+  const picked = await pickVideoEncoder({ width, height, fps: framesPerSecond, quality, canvas });
+  throwIfAborted(signal);
+  if (!picked) {
     throw new Error(framesPerSecond >= 60
       ? '当前浏览器不能导出 60 帧的 1080p 视频，请换用最新版 Chrome 或 Edge，或先改成 30 帧'
       : '当前浏览器不能导出可拖动进度的 MP4，请换用最新版 Chrome 或 Edge');
   }
+  const videoConfig = picked.config;
+  const encoderName = picked.hardwareAcceleration === 'prefer-hardware' ? '显卡编码' : '处理器编码';
+  const encodeLabel = picked.detail ? `${encoderName} · ${picked.label}（${picked.detail}）` : `${encoderName} · ${picked.label}`;
+  const keyframeEvery = keyframeIntervalFrames(framesPerSecond);
+  const queueLimit = quality === 'high' ? 12 : 20;
+  const audioConfig = withAudio ? await firstSupported('audio', [{
+    codec: 'mp4a.40.2',
+    sampleRate: 48000,
+    numberOfChannels: 2,
+    bitrate: 256000
+  }]) : null;
   throwIfAborted(signal);
   if (withAudio && !audioConfig) throw new Error('当前浏览器不能导出带声音的 MP4，请换用最新版 Chrome 或 Edge，或关掉导出声音');
 
@@ -258,7 +310,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
 
   let audioBuffer = null;
   if (withAudio) {
-    onProgress?.(0.03, `正在生成声音，同时准备${encoderName}。可以先去别的窗口。`, '正在生成声音');
+    onProgress?.(0.03, `正在生成声音，同时准备${encodeLabel}。可以先去别的窗口。`, '正在生成声音');
     await yieldToUi();
     audioBuffer = await renderSongAudio(song, {
       speed: rate,
@@ -268,7 +320,7 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
       signal,
       onSlice: (ratio) => {
         const pct = Math.round(3 + ratio * 7);
-        onProgress?.(pct / 100, `正在生成声音，同时准备${encoderName}。可以先去别的窗口。`, `正在生成声音 ${pct}%`);
+        onProgress?.(pct / 100, `正在生成声音，同时准备${encodeLabel}。可以先去别的窗口。`, `正在生成声音 ${pct}%`);
       }
     });
   }
@@ -339,13 +391,13 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
     videoEncoder.configure(videoConfig);
     if (withAudio) {
       audioEncoder.configure(audioConfig);
-      onProgress?.(0.1, `正在用${encoderName}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `10% · 0:00 / ${formatTime(song.duration)}`);
+      onProgress?.(0.1, `正在用${encodeLabel}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `10% · 0:00 / ${formatTime(song.duration)}`);
       await encodeAudio(audioEncoder, audioBuffer, failed, audioPressure, signal);
       audioBuffer = null;
       await audioEncoder.flush();
       failed();
     } else {
-      onProgress?.(0.08, `正在用${encoderName}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `8% · 0:00 / ${formatTime(song.duration)}`);
+      onProgress?.(0.08, `正在用${encodeLabel}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`, `8% · 0:00 / ${formatTime(song.duration)}`);
       await yieldToUi();
     }
 
@@ -362,18 +414,20 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
         alpha: 'discard'
       });
       try {
-        videoEncoder.encode(frame, { keyFrame: i % framesPerSecond === 0 });
+        const encodeOptions = { keyFrame: i % keyframeEvery === 0 };
+        if (picked.quantizer != null) encodeOptions.avc = { quantizer: picked.quantizer };
+        videoEncoder.encode(frame, encodeOptions);
       } finally {
         frame.close();
       }
-      await videoPressure.wait(videoEncoder, 24, failed);
+      await videoPressure.wait(videoEncoder, queueLimit, failed);
       failed();
       if (i % 120 === 0 || i === frameCount - 1) {
         const ratio = 0.12 + 0.84 * ((i + 1) / frameCount);
         const pct = Math.round(ratio * 100);
         onProgress?.(
           ratio,
-          `正在用${encoderName}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`,
+          `正在用${encodeLabel}渲染，并写入磁盘。可以先去别的窗口，不要关闭这个页面。`,
           `${pct}% · ${formatTime(songTime)} / ${formatTime(song.duration)}`
         );
         await disk.drain();

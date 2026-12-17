@@ -20,6 +20,7 @@ export function createRenderer(canvas) {
   const viewCtx = canvas.getContext('2d', { alpha: false });
   let ctx = viewCtx;
   let exportCanvas = null;
+  let exportRenderCanvas = null;
   const particles = createParticles();
 
   let dpr = 1;
@@ -898,14 +899,25 @@ export function createRenderer(canvas) {
       resize();
       recording = true;
     },
-    beginExport() {
+    beginExport(options = {}) {
+      const outW = Math.max(2, Math.round(Number(options.width) || 1920));
+      const outH = Math.max(2, Math.round(Number(options.height) || 1080));
+      const renderW = Math.max(2, Math.round(Number(options.renderWidth) || outW));
+      const renderH = Math.max(2, Math.round(Number(options.renderHeight) || outH));
       recording = true;
       exportCanvas = document.createElement('canvas');
-      exportCanvas.width = 1920;
-      exportCanvas.height = 1080;
-      ctx = exportCanvas.getContext('2d', { alpha: false });
-      dpr = 1;
-      layoutFrame(1920, 1080);
+      exportCanvas.width = outW;
+      exportCanvas.height = outH;
+      if (renderW === outW && renderH === outH) {
+        exportRenderCanvas = exportCanvas;
+      } else {
+        exportRenderCanvas = document.createElement('canvas');
+        exportRenderCanvas.width = renderW;
+        exportRenderCanvas.height = renderH;
+      }
+      ctx = exportRenderCanvas.getContext('2d', { alpha: false });
+      dpr = renderW / 1280;
+      layoutFrame(1280, 720);
     },
     suspend() {
       suspended = true;
@@ -927,12 +939,16 @@ export function createRenderer(canvas) {
     exportCanvas() {
       return exportCanvas || canvas;
     },
+    exportRenderCanvas() {
+      return exportRenderCanvas || exportCanvas || canvas;
+    },
     paintExport(songTime, dt, now) {
       stepAndDraw(dt, now, songTime, true);
     },
     endCapture() {
       ctx = viewCtx;
       exportCanvas = null;
+      exportRenderCanvas = null;
       if (!recording && pixelBudget === 2560 * 1440) return;
       recording = false;
       pixelBudget = 2560 * 1440;
