@@ -95,15 +95,34 @@ function colorSpaceVariants(candidate) {
   return variants;
 }
 
-async function probeVideoCandidate(candidate, canvas, frameUs) {
-  let supported = null;
+async function supportedVideoCandidate(candidate) {
   try {
     const support = await VideoEncoder.isConfigSupported(candidate.config);
     if (!support?.supported) return null;
-    supported = { ...(support.config || candidate.config), avc: { format: 'avc' } };
+    return { ...candidate, config: { ...(support.config || candidate.config), avc: { format: 'avc' } } };
   } catch {
     return null;
   }
+}
+
+function canConfigureEncoder(candidate) {
+  let encoder = null;
+  try {
+    encoder = new VideoEncoder({ output() {}, error() {} });
+    encoder.configure(candidate.config);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try {
+      if (encoder && encoder.state !== 'closed') encoder.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function probeQuantizerCandidate(candidate, canvas, frameUs) {
   return new Promise((resolve) => {
     let settled = false;
     let gotChunk = false;
@@ -117,9 +136,9 @@ async function probeVideoCandidate(candidate, canvas, frameUs) {
       } catch {
         /* ignore */
       }
-      resolve(ok ? { ...candidate, config: supported } : null);
+      resolve(ok ? candidate : null);
     };
-    const timer = setTimeout(() => finish(false), 6000);
+    const timer = setTimeout(() => finish(false), 2500);
     try {
       encoder = new VideoEncoder({
         output: () => {
@@ -127,16 +146,14 @@ async function probeVideoCandidate(candidate, canvas, frameUs) {
         },
         error: () => finish(false)
       });
-      encoder.configure(supported);
+      encoder.configure(candidate.config);
       for (let index = 0; index < 2; index++) {
         const frame = new VideoFrame(canvas, {
           timestamp: index * frameUs,
           duration: frameUs,
           alpha: 'discard'
         });
-        const options = { keyFrame: index === 0 };
-        if (candidate.quantizer != null) options.avc = { quantizer: candidate.quantizer };
-        encoder.encode(frame, options);
+        encoder.encode(frame, { keyFrame: index === 0, avc: { quantizer: candidate.quantizer } });
         frame.close();
       }
       encoder.flush().then(() => finish(gotChunk), () => finish(false));
@@ -151,8 +168,14 @@ async function pickVideoEncoder({ width, height, fps, quality, canvas }) {
   const frameUs = Math.round(1e6 / fps);
   for (const candidate of candidates) {
     for (const variant of colorSpaceVariants(candidate)) {
-      const picked = await probeVideoCandidate(variant, canvas, frameUs);
-      if (picked) return picked;
+      const supported = await supportedVideoCandidate(variant);
+      if (!supported) continue;
+      if (supported.quantizer != null) {
+        const probed = await probeQuantizerCandidate(supported, canvas, frameUs);
+        if (probed) return probed;
+        continue;
+      }
+      if (canConfigureEncoder(supported)) return supported;
     }
   }
   return null;
@@ -285,8 +308,8 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
   throwIfAborted(signal);
   if (!picked) {
     throw new Error(framesPerSecond >= 60
-      ? '当前浏览器不能导出 60 帧的 1080p 视频，请换用最新版 Chrome 或 Edge，或先改成 30 帧'
-      : '当前浏览器不能导出可拖动进度的 MP4，请换用最新版 Chrome 或 Edge');
+      ? '当前环境无法初始化 1080p 60 帧的 H.264 编码器，请先改用 30 帧或关闭导出声音后重试；仍失败请换用最新版 Chrome / Edge'
+      : '当前环境无法初始化 H.264 视频编码器，请关闭导出声音后重试，或换用最新版 Chrome / Edge');
   }
   const videoConfig = picked.config;
   const encoderName = picked.hardwareAcceleration === 'prefer-hardware' ? '显卡编码' : '处理器编码';

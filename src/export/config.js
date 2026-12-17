@@ -75,6 +75,12 @@ export function keyframeIntervalFrames(fps) {
   return Math.max(1, Math.round(fps * 2));
 }
 
+export function legacyBitrate(width, height, fps) {
+  const scale = fps / 30;
+  const estimate = width * height * 3.2 * scale;
+  return Math.round(Math.min(8_000_000 * scale, Math.max(4_000_000 * scale, estimate)));
+}
+
 export function videoCodecs(fps) {
   if (fps >= 60) return ['avc1.640032', 'avc1.64002a', 'avc1.4d0032', 'avc1.4d002a', 'avc1.420032', 'avc1.42002a'];
   return ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.64001f', 'avc1.4d001f', 'avc1.42001f'];
@@ -86,8 +92,8 @@ export function buildVideoCandidates({ width, height, fps, quality = 'high' }) {
   const codecs = videoCodecs(fps);
   const quantizer = getQuantizer(width, height, quality);
   const bitrate = estimateBitrate(width, height, fps, quality);
-  const candidates = [];
   const hardwareModes = ['prefer-hardware', 'no-preference'];
+  const candidates = [];
 
   for (const codec of codecs) {
     for (const hardwareAcceleration of hardwareModes) {
@@ -105,7 +111,7 @@ export function buildVideoCandidates({ width, height, fps, quality = 'high' }) {
           bitrateMode: 'quantizer',
           latencyMode: 'quality',
           hardwareAcceleration,
-          colorSpace: BT709
+          colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false }
         }
       });
     }
@@ -124,14 +130,19 @@ export function buildVideoCandidates({ width, height, fps, quality = 'high' }) {
           bitrateMode: 'variable',
           latencyMode: 'quality',
           hardwareAcceleration,
-          colorSpace: BT709
+          colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false }
         }
       });
     }
+  }
+
+  const legacy = legacyBitrate(width, height, fps);
+  for (const codec of codecs) {
     for (const hardwareAcceleration of hardwareModes) {
       candidates.push({
         label: '兼容模式',
-        detail: `${(bitrate / 1_000_000).toFixed(1)} Mbps`,
+        detail: `${(legacy / 1_000_000).toFixed(1)} Mbps`,
+        legacy: true,
         hardwareAcceleration,
         config: {
           codec,
@@ -139,11 +150,10 @@ export function buildVideoCandidates({ width, height, fps, quality = 'high' }) {
           height,
           framerate: fps,
           avc: { format: 'avc' },
-          bitrate,
+          bitrate: legacy,
           bitrateMode: 'variable',
           latencyMode: 'realtime',
-          hardwareAcceleration,
-          colorSpace: BT709
+          hardwareAcceleration
         }
       });
     }
