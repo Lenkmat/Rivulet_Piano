@@ -515,7 +515,7 @@ export function createScore() {
         exportBg = document.createElement('canvas');
         exportBgCtx = exportBg.getContext('2d');
       }
-      const effectiveBlur = Math.max(1, blur * 1.5);
+      const effectiveBlur = Math.max(1, blur * 1.9);
       const sampleWidth = Math.max(16, Math.min(480, Math.round(canvasWidth / (2 * effectiveBlur))));
       const sampleHeight = Math.max(8, Math.round(sampleWidth * stripHeight / canvasWidth));
       exportBg.width = sampleWidth;
@@ -525,7 +525,7 @@ export function createScore() {
       exportBgCtx.globalCompositeOperation = 'destination-in';
       const mask = exportBgCtx.createLinearGradient(0, 0, 0, sampleHeight);
       mask.addColorStop(0, 'rgba(0,0,0,1)');
-      mask.addColorStop(0.55, 'rgba(0,0,0,1)');
+      mask.addColorStop(0.65, 'rgba(0,0,0,1)');
       mask.addColorStop(1, 'rgba(0,0,0,0)');
       exportBgCtx.fillStyle = mask;
       exportBgCtx.fillRect(0, 0, sampleWidth, sampleHeight);

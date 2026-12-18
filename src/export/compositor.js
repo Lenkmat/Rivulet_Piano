@@ -34,9 +34,9 @@ uniform float uRadiusPx;
 uniform vec2 uOutSize;
 in vec2 vUv;
 out vec4 outColor;
-const int TAPS = 17;
+const int TAPS = 19;
 float profile(float s) {
-  float t = clamp((s - 0.12) / 0.88, 0.0, 1.0);
+  float t = clamp((s - 0.35) / 0.65, 0.0, 1.0);
   return 1.0 - smoothstep(0.0, 1.0, t);
 }
 void main() {
@@ -48,7 +48,7 @@ void main() {
   float weightSum = 0.0;
   for (int i = 0; i < TAPS; i++) {
     float x = (float(i) / float(TAPS - 1)) * 2.0 - 1.0;
-    float w = exp(-1.9 * x * x);
+    float w = exp(-1.6 * x * x);
     sum += texture(uScene, vec2(vUv.x + x * stepX, sceneY)).rgb * w;
     weightSum += w;
   }
@@ -62,9 +62,9 @@ uniform float uRadiusPx;
 uniform float uStripHeightPx;
 in vec2 vUv;
 out vec4 outColor;
-const int TAPS = 17;
+const int TAPS = 19;
 float profile(float s) {
-  float t = clamp((s - 0.12) / 0.88, 0.0, 1.0);
+  float t = clamp((s - 0.35) / 0.65, 0.0, 1.0);
   return 1.0 - smoothstep(0.0, 1.0, t);
 }
 void main() {
@@ -75,7 +75,7 @@ void main() {
   float weightSum = 0.0;
   for (int i = 0; i < TAPS; i++) {
     float x = (float(i) / float(TAPS - 1)) * 2.0 - 1.0;
-    float w = exp(-1.9 * x * x);
+    float w = exp(-1.6 * x * x);
     sum += texture(uBlur, vec2(vUv.x, vUv.y + x * stepY)).rgb * w;
     weightSum += w;
   }
@@ -100,7 +100,7 @@ void main() {
     float stripV = (vUv.y - (1.0 - uStripFrac)) / uStripFrac;
     float s = 1.0 - stripV;
     vec3 blurred = texture(uBlur, vec2(vUv.x, stripV)).rgb;
-    float mask = (1.0 - smoothstep(0.52, 1.0, s)) * uOpacity;
+    float mask = (1.0 - smoothstep(0.65, 1.0, s)) * uOpacity;
     color = mix(color, blurred, clamp(mask, 0.0, 1.0));
     float tint = (1.0 - smoothstep(0.0, 1.0, s)) * 0.12 * uOpacity;
     color = mix(color, vec3(6.0, 7.0, 10.0) / 255.0, clamp(tint, 0.0, 1.0));
@@ -303,7 +303,7 @@ export function createExportCompositor({ internalWidth, internalHeight, outputWi
       let opacityUsed = 1;
       if (stripOptions && stripOptions.height > 0) {
         const stripH = Math.max(1, Math.min(outH, Math.round(outH * stripOptions.height)));
-        const radiusPx = Math.max(0, (stripOptions.blur ?? 0) * (outW / 1280) * 1.55);
+        const radiusPx = Math.max(0, (stripOptions.blur ?? 0) * (outW / 1280) * 2.0);
         const opacity = Math.max(0, Math.min(1, stripOptions.opacity ?? 1));
         if (radiusPx > 0.05 && opacity > 0.001) {
           ensureStripTargets(stripH);
