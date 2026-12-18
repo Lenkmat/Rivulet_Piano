@@ -63,8 +63,8 @@
       <button id="btn-full" class="icon-btn" type="button" aria-label="全屏">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v2H7v3H5V5zm9 0h5v5h-2V7h-3V5zM5 14h2v3h3v2H5v-5zm12 0h2v5h-5v-2h3v-3z"/></svg>
       </button>
-      <button id="btn-collapse" class="icon-btn" type="button" aria-label="隐藏界面">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      <button id="btn-collapse" class="icon-btn" type="button" aria-label="隐藏界面" title="隐藏界面">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.5l6-5 6 5"/><path d="M6 18.5l6-5 6 5" opacity=".48"/></svg>
       </button>
     </div>
   </header>
@@ -232,30 +232,7 @@
               <input id="darkness" type="range" min="0" max="80" value="36" />
               <label class="lbl"><span>背景模糊</span><span id="blur-label">8</span></label>
               <input id="blur" type="range" min="0" max="16" value="8" />
-            </section>
-
-            <section class="settings-card">
-              <h4>键盘与粒子</h4>
-              <label class="lbl" for="particle">粒子</label>
-              <select id="particle" hidden>
-                <option value="0">关闭</option>
-                <option value="1">轻柔</option>
-                <option value="2" selected>标准</option>
-                <option value="3">丰富</option>
-              </select>
-              <div class="cs" data-for="particle"></div>
-              <label class="lbl"><span>粒子渲染倍率</span><span id="effects-label">80%</span></label>
-              <input id="effects" type="range" min="0" max="150" step="5" value="80" />
-              <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
-              <input id="flow" type="range" min="0" max="100" value="78" />
-              <label class="chk"><input id="chk-labels" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示音名</span></label>
-              <label class="chk"><input id="chk-grid" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">背景线</span></label>
-              <label class="chk"><input id="chk-flow" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">长音流动线</span></label>
-              <label class="chk"><input id="chk-glow-line" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">命中发光线</span></label>
-              <div class="inline-color-row">
-                <span class="color-field-label">发光线颜色</span>
-                <input id="glow-line-color" type="color" value="#5B8DEF" aria-label="发光线颜色" />
-              </div>
+              <p class="hint">背景图会自动模糊并压暗。</p>
             </section>
 
             <section class="settings-card">
@@ -275,6 +252,35 @@
               </div>
               <p id="score-status" class="status">开启后可选择 MusicXML / MXL 谱面文件</p>
             </section>
+
+            <section class="settings-card">
+              <h4>键盘与音符</h4>
+              <label class="lbl"><span>音符流速</span><span id="flow-label">较快</span></label>
+              <input id="flow" type="range" min="0" max="100" value="78" />
+              <label class="chk"><input id="chk-labels" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">显示音名</span></label>
+              <label class="chk"><input id="chk-grid" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">背景线</span></label>
+              <label class="chk"><input id="chk-flow" class="switch-input" type="checkbox" checked /><span class="switch" aria-hidden="true"></span><span class="chk-text">长音流动线</span></label>
+            </section>
+
+            <section class="settings-card">
+              <h4>粒子与光效</h4>
+              <label class="lbl" for="particle">粒子</label>
+              <select id="particle" hidden>
+                <option value="0">关闭</option>
+                <option value="1">轻柔</option>
+                <option value="2" selected>标准</option>
+                <option value="3">丰富</option>
+              </select>
+              <div class="cs" data-for="particle"></div>
+              <label class="lbl"><span>粒子渲染倍率</span><span id="effects-label">80%</span></label>
+              <input id="effects" type="range" min="0" max="150" step="5" value="80" />
+              <label class="chk"><input id="chk-glow-line" class="switch-input" type="checkbox" /><span class="switch" aria-hidden="true"></span><span class="chk-text">命中发光线</span></label>
+              <div class="inline-color-row">
+                <span class="color-field-label">发光线颜色</span>
+                <input id="glow-line-color" type="color" value="#5B8DEF" aria-label="发光线颜色" />
+              </div>
+            </section>
+
             <section class="settings-card wide">
               <h4>音符块配色</h4>
               <div class="color-editor">
@@ -297,10 +303,6 @@
               </div>
               <div id="color-list" class="color-list"></div>
               <p class="hint">给某个范围的琴键指定音符块颜色，后添加的规则优先；留空则使用默认配色。</p>
-            </section>
-            <section class="settings-card wide">
-              <h4>提示</h4>
-              <p class="hint">背景图会自动模糊并压暗；所有调整会立即生效，关闭设置即可查看。</p>
             </section>
           </div>
         </section>
