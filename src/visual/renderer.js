@@ -55,9 +55,10 @@ export function createRenderer(canvas) {
   let mode = 'free';
   let sustain = false;
   let hover = null;
-  let bgImage = null;
+  let bg = null;
   let bgCache = null;
   let bgKey = '';
+  let bgExport = null;
   let vignette = null;
   let noiseCanvas = null;
   let songRef = null;
@@ -263,8 +264,17 @@ export function createRenderer(canvas) {
     return { x: key.x + (key.w - w) / 2, w, key };
   }
 
+  function mediaSize(source) {
+    if (!source) return { width: 0, height: 0 };
+    const width = source.videoWidth || source.naturalWidth || source.displayWidth || source.width || 0;
+    const height = source.videoHeight || source.naturalHeight || source.displayHeight || source.height || 0;
+    return { width, height };
+  }
+
   function drawCover(target, image, w, h) {
-    const ratio = image.width / image.height;
+    const size = mediaSize(image);
+    if (!size.width || !size.height) return;
+    const ratio = size.width / size.height;
     const canvasRatio = w / h;
     let dw;
     let dh;
@@ -285,18 +295,45 @@ export function createRenderer(canvas) {
   }
 
   function backgroundSource() {
-    if (!bgImage) return null;
-    const key = `${width}x${height}:${blur}`;
-    if (bgCache && bgKey === key) return bgCache;
-    const off = document.createElement('canvas');
-    off.width = Math.max(1, Math.round(width));
-    off.height = Math.max(1, Math.round(height));
-    const g = off.getContext('2d');
-    if (blur > 0) g.filter = `blur(${blur}px)`;
-    drawCover(g, bgImage, off.width, off.height);
-    bgCache = off;
+    if (!bg) return null;
+    let source = null;
+    if (bgExport?.kind === 'gif' && bgExport.frame) source = bgExport.frame;
+    else if (bgExport?.kind === 'video' && bgExport.video?.readyState >= 2) source = bgExport.video;
+    else if (bg.kind === 'video') source = bg.source?.readyState >= 2 ? bg.source : null;
+    else source = bg.source;
+    if (!source) return null;
+    const size = mediaSize(source);
+    if (!size.width || !size.height) return null;
+
+    const offW = Math.max(1, Math.round(width));
+    const offH = Math.max(1, Math.round(height));
+    const key = `${offW}x${offH}:${blur}`;
+    if (bg.kind === 'image') {
+      if (bgCache && bgKey === key) return bgCache;
+      const off = document.createElement('canvas');
+      off.width = offW;
+      off.height = offH;
+      const g = off.getContext('2d');
+      if (blur > 0) g.filter = `blur(${blur}px)`;
+      drawCover(g, bg.source, off.width, off.height);
+      bgCache = off;
+      bgKey = key;
+      return off;
+    }
+
+    if (!bgCache || bgCache.width !== offW || bgCache.height !== offH) {
+      bgCache = document.createElement('canvas');
+      bgCache.width = offW;
+      bgCache.height = offH;
+    }
     bgKey = key;
-    return off;
+    const g = bgCache.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, offW, offH);
+    g.filter = blur > 0 ? `blur(${blur}px)` : 'none';
+    drawCover(g, source, offW, offH);
+    g.filter = 'none';
+    return bgCache;
   }
 
   function noiseOverlay(target) {
@@ -369,15 +406,17 @@ export function createRenderer(canvas) {
   }
 
   function drawBackground() {
-    if (bgImage) {
+    if (bg) {
       const source = backgroundSource();
-      if (source) ctx.drawImage(source, 0, 0, width, height);
-      ctx.fillStyle = `rgba(0,0,0,${darkness})`;
-      ctx.fillRect(0, 0, width, height);
-      drawVignette(ctx);
-    } else {
-      ctx.drawImage(stillBackground(), 0, 0, width, height);
+      if (source) {
+        ctx.drawImage(source, 0, 0, width, height);
+        ctx.fillStyle = `rgba(0,0,0,${darkness})`;
+        ctx.fillRect(0, 0, width, height);
+        drawVignette(ctx);
+        return;
+      }
     }
+    ctx.drawImage(stillBackground(), 0, 0, width, height);
   }
 
   function drawGrid(songTime) {
@@ -886,6 +925,175 @@ export function createRenderer(canvas) {
     raf = requestAnimationFrame(frame);
   }
 
+  function waitForMediaReady(element, timeout = 8000) {
+    return new Promise((resolve, reject) => {
+      if (element.readyState >= 2) {
+        resolve();
+        return;
+      }
+      let done = false;
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        element.removeEventListener('loadeddata', onReady);
+        element.removeEventListener('canplay', onReady);
+        element.removeEventListener('error', onError);
+        if (error) reject(error);
+        else resolve();
+      };
+      const onReady = () => finish();
+      const onError = () => finish(new Error('media load failed'));
+      const timer = setTimeout(() => finish(new Error('media load timeout')), timeout);
+      element.addEventListener('loadeddata', onReady);
+      element.addEventListener('canplay', onReady);
+      element.addEventListener('error', onError);
+    });
+  }
+
+  function closeExportGifFrame(exp) {
+    if (!exp?.frame) return;
+    try { exp.frame.close(); } catch { /* ignore */ }
+    exp.frame = null;
+  }
+
+  function endExportBackground() {
+    const exp = bgExport;
+    bgExport = null;
+    if (!exp) return;
+    if (exp.kind === 'video') {
+      try { exp.video.pause(); } catch { /* ignore */ }
+      try {
+        exp.video.removeAttribute('src');
+        exp.video.load();
+      } catch { /* ignore */ }
+      if (exp.url) {
+        try { URL.revokeObjectURL(exp.url); } catch { /* ignore */ }
+      }
+    } else if (exp.kind === 'gif') {
+      closeExportGifFrame(exp);
+      try { exp.decoder.close?.(); } catch { /* ignore */ }
+    }
+  }
+
+  async function beginExportBackground() {
+    endExportBackground();
+    if (!bg || !bg.blob) return;
+    if (bg.kind === 'video') {
+      let url = '';
+      try {
+        url = URL.createObjectURL(bg.blob);
+        const video = document.createElement('video');
+        video.src = url;
+        video.loop = true;
+        video.muted = true;
+        video.defaultMuted = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        video.setAttribute('playsinline', '');
+        await waitForMediaReady(video);
+        video.play().catch(() => {});
+        bgExport = { kind: 'video', video, url, lastSeekAt: -1e9 };
+      } catch {
+        if (url) {
+          try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        }
+        bgExport = null;
+      }
+      return;
+    }
+    if (bg.kind === 'gif' && typeof ImageDecoder !== 'undefined') {
+      let decoder = null;
+      try {
+        decoder = new ImageDecoder({ data: await bg.blob.arrayBuffer(), type: bg.blob.type || 'image/gif' });
+        await decoder.tracks.ready;
+        const track = decoder.tracks.selectedTrack;
+        if (track?.animated && track.frameCount > 1) {
+          bgExport = {
+            kind: 'gif',
+            decoder,
+            frameCount: track.frameCount,
+            nextIndex: 0,
+            accumulated: 0,
+            total: 0,
+            frame: null,
+            frameEnd: 0
+          };
+        } else {
+          try { decoder.close?.(); } catch { /* ignore */ }
+        }
+      } catch {
+        try { decoder?.close?.(); } catch { /* ignore */ }
+        bgExport = null;
+      }
+    }
+  }
+
+  async function prepareExportFrame(time) {
+    const exp = bgExport;
+    if (!exp) return;
+    if (exp.kind === 'video') {
+      const video = exp.video;
+      if (!video || video.readyState < 2) return;
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      if (!duration) {
+        if (video.paused) video.play().catch(() => {});
+        return;
+      }
+      const target = ((time % duration) + duration) % duration;
+      let drift = target - video.currentTime;
+      if (drift > duration / 2) drift -= duration;
+      else if (drift < -duration / 2) drift += duration;
+      const paused = video.paused;
+      const wall = performance.now();
+      const seekGap = paused ? 120 : 250;
+      const driftLimit = paused ? 0.25 : 1.0;
+      if (Math.abs(drift) > driftLimit && wall - exp.lastSeekAt > seekGap) {
+        exp.lastSeekAt = wall;
+        try { video.currentTime = target; } catch { /* ignore */ }
+      } else if (!paused) {
+        const rate = Math.min(4, Math.max(0.25, 1 + drift * 0.6));
+        if (Math.abs(video.playbackRate - rate) > 0.03) {
+          try { video.playbackRate = rate; } catch { /* ignore */ }
+        }
+      }
+      if (paused) video.play().catch(() => {});
+      return;
+    }
+    if (exp.kind === 'gif') {
+      if (!exp.frameCount) return;
+      let loopTime = exp.total > 0 ? ((time % exp.total) + exp.total) % exp.total : time;
+      let guard = 0;
+      while (guard++ < 2048) {
+        if (exp.frame && loopTime < exp.frameEnd) return;
+        if (exp.nextIndex >= exp.frameCount) {
+          exp.total = exp.accumulated;
+          exp.accumulated = 0;
+          exp.nextIndex = 0;
+          exp.frameEnd = 0;
+          closeExportGifFrame(exp);
+          if (!(exp.total > 0)) return;
+          loopTime = ((time % exp.total) + exp.total) % exp.total;
+          continue;
+        }
+        const index = exp.nextIndex++;
+        let image;
+        try {
+          ({ image } = await exp.decoder.decode({ frameIndex: index }));
+        } catch {
+          return;
+        }
+        if (!image) return;
+        const duration = Math.max(0.001, (image.duration || 100000) / 1e6);
+        exp.accumulated += duration;
+        exp.frameEnd = exp.accumulated;
+        closeExportGifFrame(exp);
+        exp.frame = image;
+        if (loopTime < exp.frameEnd) return;
+      }
+    }
+  }
+
   return {
     start() {
       resize();
@@ -965,13 +1173,28 @@ export function createRenderer(canvas) {
       pixelBudget = 2560 * 1440;
       resize();
     },
-    setBackground(image) {
-      bgImage = image;
+    setBackground(descriptor) {
+      if (!descriptor) {
+        bg = null;
+      } else if (typeof descriptor === 'object' && descriptor.source) {
+        bg = descriptor;
+      } else {
+        bg = { kind: 'image', source: descriptor };
+      }
+      bgCache = null;
       bgKey = '';
     },
     clearBackground() {
-      bgImage = null;
+      endExportBackground();
+      bg = null;
       bgCache = null;
+      bgKey = '';
+    },
+    beginExportBackground,
+    prepareExportFrame,
+    endExportBackground,
+    resumeBackground() {
+      if (bg?.kind === 'video' && bg.source?.paused) bg.source.play().catch(() => {});
     },
     setMode(next) {
       mode = next;

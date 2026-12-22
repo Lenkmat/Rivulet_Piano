@@ -58,6 +58,7 @@ const defaults = {
 
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const GENERIC_TITLE = /^(钢琴|piano|acoustic grand piano|grand piano|electric piano|untitled|未命名|未命名曲目|track\s*\d+|midi|instrument|melody|right hand|left hand|rh|lh)$/i;
 const settings = { ...defaults, ...loadSettings() };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -186,6 +187,8 @@ let autoMuted = false;
 let lastBuffer = null;
 let lastName = '';
 let backgroundLoaded = false;
+let backgroundUrl = '';
+let backgroundHost = null;
 let freeWelcomeHidden = false;
 let lastTake = null;
 let seeking = false;
@@ -304,7 +307,10 @@ els.settings.inert = true;
 showSettingsPage('voice');
 renderer.start();
 refreshMidi();
-window.addEventListener('pointerdown', () => engine.resume());
+window.addEventListener('pointerdown', () => {
+  engine.resume();
+  renderer.resumeBackground?.();
+});
 window.addEventListener('resize', () => renderer.resize());
 
 const typing = bindComputerKeyboard({
@@ -415,7 +421,7 @@ function renderColorList() {
     remove.type = 'button';
     remove.className = 'color-del';
     remove.setAttribute('aria-label', '删除该配色');
-    remove.textContent = '×';
+    remove.textContent = '删除';
     remove.onclick = () => {
       settings.noteColors = ranges.filter((_, i) => i !== index);
       setNoteColorRanges(settings.noteColors);
@@ -632,7 +638,6 @@ function toast(message) {
   toastTimer = setTimeout(() => els.toast.classList.remove('show'), duration);
 }
 
-const GENERIC_TITLE = /^(钢琴|piano|acoustic grand piano|grand piano|electric piano|untitled|未命名|未命名曲目|track\s*\d+|midi|instrument|melody|right hand|left hand|rh|lh)$/i;
 
 function isGenericTitle(value) {
   const text = String(value || '').trim();
@@ -701,22 +706,138 @@ async function importMidi(file, options = {}) {
   }
 }
 
-async function importImage(file, options = {}) {
+function classifyBackground(file) {
+  if (!file) return '';
+  const name = file.name || '';
+  const type = String(file.type || '').toLowerCase();
+  if (type.startsWith('video/') || /\.(mp4|m4v|webm)$/i.test(name)) return 'video';
+  if (type === 'image/gif' || /\.gif$/i.test(name)) return 'gif';
+  if (type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|avif)$/i.test(name)) return 'image';
+  return '';
+}
+
+function ensureBackgroundHost() {
+  if (backgroundHost) return backgroundHost;
+  const host = document.createElement('div');
+  host.className = 'bg-media-host';
+  host.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(host);
+  backgroundHost = host;
+  return host;
+}
+
+function mountBackgroundMedia(media) {
+  ensureBackgroundHost().replaceChildren(media);
+}
+
+function clearBackgroundHost() {
+  if (backgroundHost) backgroundHost.replaceChildren();
+}
+
+function releaseBackgroundUrl() {
+  if (!backgroundUrl) return;
+  const url = backgroundUrl;
+  backgroundUrl = '';
+  try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+}
+
+function loadImageElement(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.draggable = false;
+    const timer = setTimeout(() => reject(new Error('图像加载超时')), 15000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('无法读取这张图片'));
+    };
+    img.src = url;
+  });
+}
+
+function loadVideoElement(url) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.defaultMuted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    video.preload = 'auto';
+    video.setAttribute('playsinline', '');
+    video.setAttribute('muted', '');
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onError);
+      if (error) reject(error);
+      else resolve(video);
+    };
+    const onReady = () => finish();
+    const onError = () => finish(new Error('无法播放这个视频'));
+    const timer = setTimeout(() => finish(new Error('视频加载超时')), 20000);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onError);
+    video.src = url;
+    video.load();
+  });
+}
+
+async function importBackground(file, options = {}) {
   const { silent = false, persist = true } = options;
   if (!file) return;
-  if (file.size > 30 * 1024 * 1024) {
-    if (!silent) toast('图片过大');
+  const kind = classifyBackground(file);
+  if (!kind) {
+    if (!silent) toast('仅支持图片、GIF 或 MP4 / WebM 视频背景');
     return;
   }
+  const limit = kind === 'video' ? 200 * 1024 * 1024 : 30 * 1024 * 1024;
+  if (file.size > limit) {
+    if (!silent) toast(kind === 'video' ? '视频过大（上限 200MB）' : '图片过大');
+    return;
+  }
+  const mime = kind === 'video'
+    ? (String(file.type || '').startsWith('video/') ? file.type : (/\.webm$/i.test(file.name || '') ? 'video/webm' : 'video/mp4'))
+    : kind === 'gif'
+      ? 'image/gif'
+      : (file.type || 'image/png');
+  const blob = file.type === mime ? file : new Blob([file], { type: mime });
+  let url = '';
   try {
-    const bitmap = await createImageBitmap(file);
-    renderer.setBackground(bitmap);
+    if (kind === 'video') {
+      url = URL.createObjectURL(blob);
+      const video = await loadVideoElement(url);
+      mountBackgroundMedia(video);
+      video.play().catch(() => {});
+      renderer.setBackground({ kind: 'video', source: video, blob });
+    } else if (kind === 'gif') {
+      url = URL.createObjectURL(blob);
+      const img = await loadImageElement(url);
+      mountBackgroundMedia(img);
+      renderer.setBackground({ kind: 'gif', source: img, blob });
+    } else {
+      const bitmap = await createImageBitmap(blob);
+      clearBackgroundHost();
+      renderer.setBackground({ kind: 'image', source: bitmap });
+    }
+    releaseBackgroundUrl();
+    backgroundUrl = url;
     backgroundLoaded = true;
     if (persist) putStoredFile('background', file);
-    if (!silent) toast('背景已更新');
+    if (!silent) toast(kind === 'video' ? '视频背景已更新' : kind === 'gif' ? 'GIF 背景已更新' : '背景已更新');
   } catch {
+    if (url) {
+      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+    }
     if (silent) deleteStoredFile('background');
-    else toast('无法读取这张图片');
+    else toast(kind === 'video' ? '无法播放这个视频，请使用 H.264 MP4 或 WebM' : '无法读取这张图片');
   }
 }
 
@@ -747,7 +868,7 @@ async function restoreStoredFiles() {
       getStoredFile('score'),
       getStoredFile('background')
     ]);
-    if (bgFile && !backgroundLoaded) await importImage(bgFile, { silent: true, persist: false });
+    if (bgFile && !backgroundLoaded) await importBackground(bgFile, { silent: true, persist: false });
     if (midiFile && !engine.getSong()) await importMidi(midiFile, { silent: true, persist: false });
     if (scoreFile && settings.scoreMode === 'manual' && !(score && score.isLoaded())) {
       await restoreStoredScore(scoreFile);
@@ -1013,6 +1134,7 @@ async function exportSongVideo() {
       glowLineColor: settings.exportGlowLineColor || '#5B8DEF'
     });
     renderer.prepareExport(song);
+    await renderer.beginExportBackground();
     let exportScoreReady = false;
     if (settings.exportScore) {
       try {
@@ -1041,7 +1163,8 @@ async function exportSongVideo() {
       filename,
       quality,
       signal: controller.signal,
-      paint: (songTime, dt, now) => {
+      paint: async (songTime, dt, now) => {
+        await renderer.prepareExportFrame(now);
         renderer.paintExport(songTime, dt, now);
         const exportCanvas = renderer.exportCanvas();
         const scene = renderer.exportRenderCanvas();
@@ -1089,6 +1212,7 @@ async function exportSongVideo() {
       compositor = null;
     }
     if (score) score.endExport();
+    renderer.endExportBackground();
     renderer.setExportEffects({});
     releaseHold();
     if (capturing) renderer.endCapture();
@@ -1428,11 +1552,13 @@ function bindControls() {
   $('btn-oct-up').onclick = () => typing.setOctave(settings.octave + 1);
   $('btn-bg').onclick = () => $('file-bg').click();
   $('file-bg').onchange = (event) => {
-    importImage(event.target.files?.[0]);
+    importBackground(event.target.files?.[0]);
     event.target.value = '';
   };
   $('btn-bg-clear').onclick = () => {
     renderer.clearBackground();
+    clearBackgroundHost();
+    releaseBackgroundUrl();
     backgroundLoaded = false;
     deleteStoredFile('background');
   };
@@ -1680,10 +1806,11 @@ function bindControls() {
     const file = event.dataTransfer?.files?.[0];
     if (!file) return;
     if (/\.(mid|midi)$/i.test(file.name)) importMidi(file);
-    else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) importImage(file);
-    else toast('仅支持 MIDI 或图片');
+    else if (classifyBackground(file)) importBackground(file);
+    else toast('仅支持 MIDI、图片或视频');
   });
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderer.resumeBackground?.();
     if (document.hidden && videoMode === 'manual') toast('页面进入后台可能导致录制卡顿');
   });
   window.addEventListener('beforeunload', (event) => {

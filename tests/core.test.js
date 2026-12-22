@@ -4,6 +4,7 @@ import { createDemoSong } from '../src/demo/song.js';
 import { parseMidi } from '../src/midi/parse.js';
 import { encodeMidi } from '../src/midi/write.js';
 import { createLayout, hitTest, isBlack, noteName } from '../src/piano/layout.js';
+import { noteAudioEnd } from '../src/util.js';
 
 function wrap(track) {
   const header = new Uint8Array([
@@ -134,4 +135,19 @@ test('midi metadata keeps a real title and credit but drops generic track names'
 
 test('parser rejects a file that is not midi', () => {
   assert.throws(() => parseMidi(new Uint8Array([1, 2, 3, 4])), /MIDI/);
+});
+
+test('export audio keeps sustain pedal duration', () => {
+  const song = parseMidi(wrap(new Uint8Array([
+    0x00, 0xb0, 64, 127,
+    0x00, 0x90, 60, 100,
+    0x83, 0x60, 0x80, 60, 0,
+    0x83, 0x60, 0xb0, 64, 0,
+    0x00, 0xff, 0x2f, 0x00
+  ])));
+  const note = song.notes[0];
+  assert.ok(note.sustainEnd > note.end + 0.3);
+  assert.equal(noteAudioEnd(note), note.sustainEnd);
+  assert.equal(noteAudioEnd({ start: 0, end: 1 }), 1);
+  assert.equal(noteAudioEnd({ start: 0, end: 1, sustainEnd: 0.5 }), 1);
 });
