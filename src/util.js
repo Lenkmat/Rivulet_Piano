@@ -2,6 +2,13 @@ export function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+export function noteAudioEnd(note) {
+  if (!note) return 0;
+  const end = Number(note.end) || 0;
+  const sustainEnd = Number(note.sustainEnd) || 0;
+  return Math.max(end, sustainEnd);
+}
+
 export function lerp(a, b, t) {
   return a + (b - a) * t;
 }

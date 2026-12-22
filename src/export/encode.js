@@ -1,6 +1,6 @@
 import { Muxer, StreamTarget } from 'mp4-muxer';
 import { createSynth } from '../audio/synth.js';
-import { formatTime } from '../util.js';
+import { formatTime, noteAudioEnd } from '../util.js';
 import { createExportDisk } from './disk.js';
 import { buildVideoCandidates, keyframeIntervalFrames } from './config.js';
 
@@ -220,7 +220,8 @@ async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSli
       const when = note.start / speed;
       if (when < sliceStart || when >= sliceEnd) continue;
       notes.push(note);
-      audibleUntil = Math.max(audibleUntil, when + Math.max(0.05, (note.end - note.start) / speed) + release);
+      const audioEnd = noteAudioEnd(note);
+      audibleUntil = Math.max(audibleUntil, when + Math.max(0.05, (audioEnd - note.start) / speed) + release);
     }
     onSlice?.((index + 1) / slices);
     if (!notes.length) {
@@ -235,7 +236,8 @@ async function renderSongAudio(song, { speed, volume, sampleRate, samples, onSli
     synth.master.gain.setValueAtTime(gain, 0);
     for (const note of notes) {
       const when = note.start / speed - sliceStart;
-      const duration = Math.max(0.05, (note.end - note.start) / speed);
+      const audioEnd = noteAudioEnd(note);
+      const duration = Math.max(0.05, (audioEnd - note.start) / speed);
       synth.playScheduled(note.midi, note.velocity || 80, when, duration, 1);
     }
     const buffer = await ctx.startRendering();
@@ -452,7 +454,8 @@ export async function encodeSongVideo({ song, canvas, speed, volume, fps, audio 
       if (i % 30 === 0) await yieldToUi();
       const wall = (i * frameUs) / 1e6;
       const songTime = Math.min(song.duration, wall * rate);
-      paint(songTime, dt, wall);
+      const painted = paint(songTime, dt, wall);
+      if (painted && typeof painted.then === 'function') await painted;
       const frame = new VideoFrame(canvas, {
         timestamp: i * frameUs,
         duration: frameUs,

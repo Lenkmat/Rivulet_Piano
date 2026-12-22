@@ -96,9 +96,7 @@
         <p>Rivulet Piano · Settings</p>
         <h2 id="settings-page-title">音色</h2>
       </div>
-      <button id="btn-settings-close" class="icon-btn" type="button" aria-label="关闭设置">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
-      </button>
+      <button id="btn-settings-close" class="settings-done" type="button">完成</button>
     </header>
 
     <div class="settings-body">
@@ -232,7 +230,7 @@
               <input id="darkness" type="range" min="0" max="80" value="36" />
               <label class="lbl"><span>背景模糊</span><span id="blur-label">8</span></label>
               <input id="blur" type="range" min="0" max="16" value="8" />
-              <p class="hint">背景图会自动模糊并压暗。</p>
+              <p class="hint">支持图片、GIF 与 MP4 / WebM 视频背景；动态背景会自动循环，并同步出现在导出的视频中。</p>
             </section>
 
             <section class="settings-card">
@@ -458,9 +456,9 @@
     </div>
   </div>
   <div id="toast" role="status"></div>
-  <div id="dropmask" hidden>松开即可导入 MIDI 或背景图片</div>
+  <div id="dropmask" hidden>松开即可导入 MIDI、图片或动态背景</div>
   <input id="file-midi" type="file" accept=".mid,.midi,audio/midi" hidden />
-  <input id="file-bg" type="file" accept="image/*" hidden />
+  <input id="file-bg" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm,.gif" hidden />
   <input id="file-score" type="file" accept=".musicxml,.mxl,application/vnd.recordare.musicxml+xml" hidden />
   <script type="module" src="/src/main.js"></script>
 </body>
